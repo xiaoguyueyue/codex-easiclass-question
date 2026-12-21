@@ -3,12 +3,18 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { strict as assert } from "node:assert";
 import {
-  createThread,
+  prepareThread,
+  validateResume,
   withServer,
   readThread,
   listThreads,
   directory,
 } from "../server/codex.ts";
+async function createThread(a, serial) {
+  const threadId = await prepareThread(a, serial);
+  const r = await withServer((send) => send("thread/resume", { threadId }));
+  return { threadId, restricted: validateResume(a, r) };
+}
 const home = mkdtempSync(join(tmpdir(), "question-check-"));
 process.env.CODEX_HOME = process.env.HOME = home;
 const project = join(home, "demo");

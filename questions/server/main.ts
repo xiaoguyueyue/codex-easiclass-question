@@ -9,9 +9,21 @@ const html = readFileSync(
   new URL("./inbox.html", import.meta.url),
   "utf8",
 ).replaceAll("__VIEW_KEY__", key);
+const icons = [
+  {
+    src:
+      "data:image/svg+xml;base64," +
+      readFileSync(new URL("./assets/question.svg", import.meta.url)).toString(
+        "base64",
+      ),
+    mimeType: "image/svg+xml",
+    sizes: ["any"],
+  },
+];
 const resource = {
+  icons,
   uri: "ui://questions/inbox-v1.html",
-  name: "Codex Easiclass Question",
+  name: "问题",
   mimeType: "text/html;profile=mcp-app",
 };
 const annotations = {
@@ -23,7 +35,8 @@ const annotations = {
 const tools = [
   {
     name: "open_questions",
-    title: "Codex Easiclass Question",
+    icons,
+    title: "问题",
     description:
       "打开简道云问题中心：我的问题、处理记录、我发起的、会话关联与问题资料。仅显示界面，不提交任何表单。",
     inputSchema: {
@@ -66,6 +79,8 @@ const write = new Set([
   "identify",
   "savePreferences",
   "spawn",
+  "follow",
+  "interrupt",
   "navigate",
   "link",
   "unlink",
@@ -90,9 +105,10 @@ async function handle(method: string, p: any = {}) {
           : "2025-11-25",
         capabilities: { tools: {}, resources: {} },
         serverInfo: {
+          icons,
           name: "codex-easiclass-question",
-          title: "Codex Easiclass Question",
-          version: "1.1.0",
+          title: "问题",
+          version: "1.2.0",
         },
       };
     case "ping":

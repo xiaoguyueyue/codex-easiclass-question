@@ -22,6 +22,11 @@ with tempfile.TemporaryDirectory() as temp:
     try:
         info=send('initialize',{'clientInfo':{'name':'questions_check','version':'1.0.0'},'capabilities':{'experimentalApi':True}},1)
         send('initialized',{})
+        plugin=send("plugin/read",{"marketplacePath":str(root/".agents/plugins/marketplace.json"),"pluginName":"codex-easiclass-question"},4)["plugin"]["summary"]["interface"]
+        assert plugin["displayName"]=="问题"
+        for key in ["logo","composerIcon"]:
+            assert plugin[key] and pathlib.Path(plugin[key]).is_file()
+        print("PASS name + logo + composerIcon")
         servers=send('mcpServerStatus/list',{},2)['data']
         print('servers:',[(s['name'],list(s['tools'])) for s in servers if 'questions' in s['name']])
         s=next(s for s in servers if 'open_questions' in s['tools'])

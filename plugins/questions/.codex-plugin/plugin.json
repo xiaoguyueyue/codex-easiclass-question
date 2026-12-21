@@ -1,13 +1,15 @@
 {
   "name": "codex-easiclass-question",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "在 Codex 内查看简道云问题、反馈、处理和关联会话。",
   "interface": {
-    "displayName": "Codex Easiclass Question",
-    "shortDescription": "工单收件箱与问题资料",
+    "displayName": "问题",
+    "shortDescription": "Codex Easiclass Question · 工单与问题会话",
     "defaultPrompt": [
       "打开问题中心"
-    ]
+    ],
+    "composerIcon": "./assets/question.svg",
+    "logo": "./assets/question.svg"
   },
   "mcpServers": "./.mcp.json"
 }

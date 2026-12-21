@@ -9,6 +9,270 @@ import { createInterface as createInterface2 } from "node:readline";
 import { randomUUID as randomUUID3 } from "node:crypto";
 import { readFileSync as readFileSync2 } from "node:fs";
 
+// server/connection.ts
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+var binary = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex";
+async function withServer(fn, notice, signal) {
+  signal?.throwIfAborted();
+  const child = spawn(binary, ["app-server"], {
+    stdio: ["pipe", "pipe", "ignore"]
+  });
+  const lines = createInterface({ input: child.stdout });
+  const closed = new Promise(
+    (resolve) => child.once("close", () => resolve())
+  );
+  let id2 = 0;
+  const pending = /* @__PURE__ */ new Map();
+  function write2(msg) {
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\n");
+  }
+  const stop = () => {
+    child.kill();
+  };
+  signal?.addEventListener("abort", stop, { once: true });
+  child.stdin.on("error", () => {
+  });
+  child.on("error", () => lines.close());
+  lines.on("line", (line) => {
+    let r;
+    try {
+      r = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (!r.method) {
+      pending.get(r.id)?.(r);
+      return;
+    }
+    if (r.id != null) {
+      write2({
+        id: r.id,
+        error: {
+          code: -32601,
+          message: "Interactive request unavailable in this view"
+        }
+      });
+      notice?.("interactive/request", {});
+      return;
+    }
+    notice?.(r.method, r.params || {});
+  });
+  lines.on("close", () => {
+    for (const cb of pending.values())
+      cb({ error: { message: "\u4F1A\u8BDD\u670D\u52A1\u5DF2\u65AD\u5F00" } });
+    notice?.("connection/closed", {});
+  });
+  const send = (method, params) => new Promise((resolve, reject) => {
+    if (child.stdin.destroyed || signal?.aborted)
+      return reject(Error("\u4F1A\u8BDD\u670D\u52A1\u5DF2\u5173\u95ED"));
+    const requestId = ++id2;
+    const timer = setTimeout(() => {
+      pending.delete(requestId);
+      reject(Error("Codex \u8BF7\u6C42\u8D85\u65F6"));
+    }, 2e4);
+    pending.set(requestId, (r) => {
+      clearTimeout(timer);
+      pending.delete(requestId);
+      if (r.error) reject(Error("Codex: " + r.error.message));
+      else resolve(r.result);
+    });
+    write2({ method, params, id: requestId });
+  });
+  try {
+    await send("initialize", {
+      clientInfo: { name: "questions_inbox", version: "1.2.0" },
+      capabilities: { experimentalApi: true }
+    });
+    write2({ method: "initialized" });
+    return await fn(send);
+  } finally {
+    signal?.removeEventListener("abort", stop);
+    child.stdin.end();
+    const grace = setTimeout(stop, 3e3);
+    grace.unref();
+    await closed;
+    clearTimeout(grace);
+  }
+}
+
+// server/conversation.ts
+function historyMessages(turns) {
+  const messages = [];
+  for (const turn of [...turns].reverse())
+    for (const item of turn.items || []) {
+      if (item.type === "userMessage") {
+        const text2 = item.content.filter((v) => v.type === "text").map((v) => v.text).join("\n");
+        messages.push({ role: "user", text: text2 || "\uFF08\u9644\u4EF6\uFF09" });
+      } else if (item.type === "agentMessage" && item.text)
+        messages.push({ role: "assistant", text: item.text });
+    }
+  return messages.slice(-50).map((m) => ({ ...m, text: m.text.slice(0, 32e3) }));
+}
+async function read(send, threadId2) {
+  const page = await send("thread/turns/list", {
+    threadId: threadId2,
+    itemsView: "full",
+    limit: 15,
+    sortDirection: "desc",
+    deferImages: true
+  });
+  return historyMessages(page.data);
+}
+function conversations(signal) {
+  const jobs = /* @__PURE__ */ new Map();
+  function sweep() {
+    for (const [key2, job] of jobs)
+      if (!job.state.running && job.expires < Date.now()) jobs.delete(key2);
+  }
+  async function view(threadId2) {
+    sweep();
+    const job = jobs.get(threadId2);
+    if (job) return job.state;
+    return withServer(async (send) => {
+      const matches = await send("thread/list", {
+        currentAccountOnly: true,
+        includedThreadIds: [threadId2],
+        sourceKinds: ["vscode", "appServer", "cli"],
+        modelProviders: [],
+        archived: false
+      });
+      if (!matches.data.some((x) => x.id === threadId2))
+        throw Error("\u5F53\u524D\u8D26\u53F7\u672A\u627E\u5230\u6B64\u4F1A\u8BDD\uFF0C\u8BF7\u5728 Codex \u4E2D\u6838\u5BF9");
+      return {
+        messages: await read(send, threadId2),
+        running: false,
+        status: "",
+        issue: "",
+        permission: ""
+      };
+    });
+  }
+  async function start(threadId2, prompt, first, check2, validate2) {
+    sweep();
+    const prior = jobs.get(threadId2);
+    if (prior?.state.running) throw Error("\u6B64\u4F1A\u8BDD\u6B63\u5728\u5206\u6790");
+    const previous = first ? [] : (await view(threadId2)).messages.slice(-49);
+    check2();
+    if (jobs.get(threadId2) !== prior) throw Error("\u4F1A\u8BDD\u72B6\u6001\u5DF2\u6539\u53D8\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00");
+    const state = {
+      messages: [...previous, { role: "user", text: prompt }],
+      running: true,
+      status: "\u6B63\u5728\u8FDE\u63A5 Codex\u2026",
+      issue: "",
+      permission: ""
+    };
+    let finishTurn;
+    const completed = new Promise((resolve) => {
+      finishTurn = resolve;
+    });
+    let turnId = "", cancelled = false, finished = false;
+    let connection;
+    const replies = /* @__PURE__ */ new Map();
+    function finish(error62 = "") {
+      if (finished) return;
+      finished = true;
+      state.issue = error62;
+      state.status = "";
+      finishTurn();
+    }
+    async function cancel() {
+      cancelled = true;
+      if (turnId && connection && !finished)
+        await connection("turn/interrupt", { threadId: threadId2, turnId });
+    }
+    const job = {
+      fullConfirmed: prior?.fullConfirmed ?? false,
+      state,
+      cancel,
+      expires: Infinity
+    };
+    jobs.set(threadId2, job);
+    function notice(method, p) {
+      if (finished || p.threadId && p.threadId !== threadId2) return;
+      switch (method) {
+        case "connection/closed":
+          finish("\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u4F1A\u8BDD\u6838\u5BF9\u8FDB\u5EA6");
+          break;
+        case "interactive/request":
+          state.status = "\u9700\u8981\u4EA4\u4E92\uFF0C\u672A\u81EA\u52A8\u6388\u6743\u3002\u8BF7\u5728\u539F\u751F\u4F1A\u8BDD\u4E2D\u5904\u7406\u3002";
+          break;
+        case "item/started":
+          if (p.item?.type === "commandExecution")
+            state.status = "\u6B63\u5728\u6267\u884C\u547D\u4EE4\u2026";
+          break;
+        case "item/agentMessage/delta":
+        case "item/completed": {
+          const final = method === "item/completed";
+          if (final && p.item?.type !== "agentMessage") break;
+          const id2 = final ? p.item.id : p.itemId;
+          let msg = replies.get(id2);
+          if (!msg) {
+            msg = { role: "assistant", text: "" };
+            state.messages.push(msg);
+            replies.set(id2, msg);
+          }
+          msg.text = final ? p.item.text : msg.text + p.delta;
+          state.status = "\u6B63\u5728\u5206\u6790\u2026";
+          break;
+        }
+        case "turn/completed":
+          if (turnId && turnId !== p.turn.id) break;
+          finish(
+            p.turn.status === "failed" ? "\u5206\u6790\u5931\u8D25\uFF1A" + (p.turn.error?.message || "\u8BF7\u68C0\u67E5\u6A21\u578B\u548C\u7F51\u7EDC") : p.turn.status === "interrupted" ? "\u5DF2\u505C\u6B62" : ""
+          );
+          break;
+      }
+    }
+    void withServer(
+      async (send) => {
+        connection = send;
+        const r = await send("thread/resume", {
+          threadId: threadId2,
+          historyMode: "paginated"
+        });
+        state.permission = r.sandbox?.type;
+        state.restricted = validate2?.(r);
+        if (!first && state.permission === "dangerFullAccess" && !job.fullConfirmed)
+          throw Error("\u5B8C\u5168\u8BBF\u95EE\u4F1A\u8BDD\u8BF7\u5728\u539F\u751F Codex \u4E2D\u7EE7\u7EED");
+        if (first && validate2 && state.permission === "dangerFullAccess")
+          job.fullConfirmed = true;
+        if (cancelled) return finish("\u5DF2\u505C\u6B62");
+        check2();
+        state.status = "\u6B63\u5728\u5206\u6790\u2026";
+        const result = await send("turn/start", {
+          threadId: threadId2,
+          input: [{ type: "text", text: prompt, text_elements: [] }],
+          approvalPolicy: "on-request"
+        });
+        turnId = result.turn.id;
+        if (cancelled) await cancel();
+        await completed;
+      },
+      notice,
+      signal
+    ).catch((e) => {
+      state.issue = e.message.includes("active writer") ? "\u4F1A\u8BDD\u6B63\u88AB\u5176\u4ED6\u7A97\u53E3\u4F7F\u7528\uFF0C\u8BF7\u5728 Codex \u4E2D\u7EE7\u7EED\u3002" : e.message;
+      state.status = "";
+    }).finally(() => {
+      state.running = false;
+      job.expires = Date.now() + 6e4;
+    });
+    return state;
+  }
+  return {
+    view,
+    start,
+    async interrupt(threadId2) {
+      const job = jobs.get(threadId2);
+      if (!job?.state.running) throw Error("\u6CA1\u6709\u53EF\u505C\u6B62\u7684\u5206\u6790");
+      await job.cancel();
+      return { ok: true };
+    },
+    active: (id2) => jobs.get(id2)?.state.running
+  };
+}
+
 // server/backend.ts
 import { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
@@ -100,14 +364,14 @@ function createQuestionStore(db) {
   };
   const select = db.prepare("SELECT * FROM question_items WHERE member = ? AND id = ?");
   const fetchRow = (target2) => select.get(target2.member, target2.id);
-  const read = (target2) => {
+  const read2 = (target2) => {
     assertMember(target2.member);
     const row = fetchRow(target2);
     if (!row) throw new Error("\u672A\u627E\u5230\u8BE5\u95EE\u9898\uFF0C\u8BF7\u5237\u65B0\u5217\u8868");
     return decode(row);
   };
   const requireActive = (target2) => {
-    const row = read(target2);
+    const row = read2(target2);
     if (!row.active) throw new Error("\u8BE5\u95EE\u9898\u5DF2\u79BB\u5F00\u4F60\u7684\u5F85\u529E\uFF0C\u8BF7\u67E5\u770B\u5904\u7406\u8BB0\u5F55");
     return row;
   };
@@ -149,7 +413,7 @@ function createQuestionStore(db) {
     profile: profile2,
     assertMember,
     context,
-    read,
+    read: read2,
     requireActive,
     tracked,
     contacts(target2) {
@@ -172,7 +436,7 @@ function createQuestionStore(db) {
       return db.prepare("SELECT member, name FROM question_members ORDER BY synced_at DESC, member").all();
     },
     linkable(target2, threadIds) {
-      read(target2);
+      read2(target2);
       const rows = unbound.all(JSON.stringify(threadIds));
       return rows.map((row) => row.threadId);
     },
@@ -276,7 +540,7 @@ function createQuestionStore(db) {
       db.prepare("UPDATE question_members SET error = ? WHERE member = ? AND current = 1").run(error62, member);
     },
     update(target2, item, active) {
-      const old = read(target2);
+      const old = read2(target2);
       if (item.id !== target2.id) throw new Error("\u8FD4\u56DE\u7684\u5DE5\u5355\u6807\u8BC6\u4E0D\u5339\u914D");
       if (active && item.flowState === 0 && item.assignee === target2.member) {
         upsert.run(target2.member, target2.id, JSON.stringify(item), target2.member);
@@ -291,12 +555,12 @@ function createQuestionStore(db) {
       }
     },
     markViewed(target2) {
-      const row = read(target2);
+      const row = read2(target2);
       if (row.unread) db.prepare("UPDATE question_items SET arrival = 0, viewed = ? WHERE member = ? AND id = ?").run(row.item.revision, target2.member, target2.id);
       return row.unread;
     },
     link: transaction((target2, threadId2) => {
-      const row = read(target2);
+      const row = read2(target2);
       const other = getTarget.get(threadId2);
       if (other && (other.member !== target2.member || other.id !== target2.id))
         throw new Error("\u8FD9\u4E2A\u4F1A\u8BDD\u5DF2\u5173\u8054\u5176\u4ED6\u95EE\u9898\uFF0C\u4E0D\u80FD\u91CD\u590D\u5173\u8054");
@@ -21492,9 +21756,22 @@ var extra = external_exports.discriminatedUnion("action", [
     key: external_exports.string().regex(/^\d{1,30}$/),
     value: external_exports.string().max(1e5).nullable()
   }),
+  ...["conversation", "interrupt"].map(
+    (action) => external_exports.object({
+      action: external_exports.literal(action),
+      member: memberCode,
+      threadId: external_exports.uuid()
+    })
+  ),
+  external_exports.object({
+    action: external_exports.literal("follow"),
+    member: memberCode,
+    threadId: external_exports.uuid(),
+    prompt: external_exports.string().trim().min(1).max(16e3)
+  }),
   questionChatTarget.extend({
     action: external_exports.literal("spawn"),
-    workspace: path.refine(Boolean),
+    workspace: path,
     model: external_exports.string().min(1).max(256),
     effort: external_exports.string().min(1).max(64).optional(),
     sandbox: external_exports.enum(["read-only", "workspace-write", "danger-full-access"]),
@@ -21508,79 +21785,32 @@ var input2 = external_exports.union([extra, questionsProcedure.input]);
 import { randomUUID as randomUUID2 } from "node:crypto";
 
 // server/codex.ts
-import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
 import { basename } from "node:path";
 import { stat } from "node:fs/promises";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
-var binary = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex";
-async function withServer(fn) {
-  const child = spawn(binary, ["app-server"], {
-    stdio: ["pipe", "pipe", "ignore"]
-  });
-  const closed = new Promise(
-    (resolve) => child.once("close", () => resolve())
-  );
-  const lines = createInterface({ input: child.stdout });
-  const iter = lines[Symbol.asyncIterator]();
-  const timeout = setTimeout(() => child.kill(), 16e3);
-  let id2 = 0;
-  child.stdin.on("error", () => {
-  });
-  child.on("error", () => lines.close());
-  function write2(msg) {
-    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\n");
-  }
-  async function send(method, params) {
-    write2({ method, params, id: ++id2 });
-    for (; ; ) {
-      const line = await iter.next();
-      if (line.done) throw Error("Codex \u4F1A\u8BDD\u670D\u52A1\u672A\u54CD\u5E94");
-      const r = JSON.parse(line.value);
-      if (r.id !== id2) continue;
-      if (r.error) throw Error("Codex: " + r.error.message);
-      return r.result;
-    }
-  }
-  try {
-    await send("initialize", {
-      clientInfo: { name: "questions_inbox", version: "1.1.0" },
-      capabilities: { experimentalApi: true }
-    });
-    write2({ method: "initialized" });
-    return await fn(send);
-  } finally {
-    clearTimeout(timeout);
-    child.stdin.end();
-    lines.close();
-    const grace = setTimeout(() => child.kill(), 3e3);
-    grace.unref();
-    await closed;
-    clearTimeout(grace);
-  }
-}
 async function listThreads(ids) {
-  return withServer(async (send) => {
-    let cursor = null;
-    const result = [];
-    do {
-      const page = await send("thread/list", {
-        currentAccountOnly: true,
-        limit: 100,
-        modelProviders: [],
-        archived: false,
-        sortKey: "updated_at",
-        useStateDbOnly: true,
-        sourceKinds: ["vscode", "appServer", "cli"],
-        cursor,
-        ...ids ? { includedThreadIds: ids } : {}
-      });
-      result.push(...page.data.filter((t) => !t.parentThreadId));
-      cursor = page.nextCursor;
-    } while (cursor && result.length < 500 && !ids);
-    return result.slice(0, 500);
-  });
+  return withServer((send) => history(send, ids));
+}
+async function history(send, ids) {
+  let cursor = null;
+  const result = [];
+  do {
+    const page = await send("thread/list", {
+      currentAccountOnly: true,
+      limit: 100,
+      modelProviders: [],
+      archived: false,
+      sortKey: "updated_at",
+      useStateDbOnly: true,
+      sourceKinds: ["vscode", "appServer", "cli"],
+      cursor,
+      ...ids ? { includedThreadIds: ids } : {}
+    });
+    result.push(...page.data.filter((t) => !t.parentThreadId));
+    cursor = page.nextCursor;
+  } while (cursor && result.length < 500 && !ids);
+  return result.slice(0, 500);
 }
 async function catalog(send) {
   const models = [];
@@ -21617,11 +21847,11 @@ async function checkWorkspace(path2) {
   if (!path2.startsWith("/") || !(await stat(path2).catch(() => null))?.isDirectory())
     throw Error("\u8BF7\u9009\u62E9\u672C\u673A\u5DF2\u6709\u7684\u9879\u76EE\u76EE\u5F55");
 }
-async function createThread(a, serial) {
+async function prepareThread(a, serial) {
   if (a.sandbox === "danger-full-access" && !a.confirmFullAccess)
     throw Error("\u8BF7\u5148\u786E\u8BA4\u5B8C\u5168\u8BBF\u95EE\u6743\u9650");
   await checkWorkspace(a.workspace);
-  const threadId2 = await withServer(async (send) => {
+  return withServer(async (send) => {
     const { models, projects } = await catalog(send);
     const model = models.find((m) => m.id === a.model);
     if (!model || a.effort && !model.efforts.includes(a.effort))
@@ -21638,30 +21868,29 @@ async function createThread(a, serial) {
       historyMode: "paginated",
       config: a.effort ? { model_reasoning_effort: a.effort } : void 0
     });
-    const expected2 = {
+    const expected = {
       "read-only": "readOnly",
       "workspace-write": "workspaceWrite",
       "danger-full-access": "dangerFullAccess"
     }[a.sandbox];
-    if (r.approvalPolicy !== "on-request" || r.sandbox?.type !== expected2 || r.model !== a.model || a.effort && r.reasoningEffort !== a.effort)
+    if (r.approvalPolicy !== "on-request" || r.sandbox?.type !== expected || r.model !== a.model || a.effort && r.reasoningEffort !== a.effort)
       throw Error("Codex \u672A\u91C7\u7528\u6240\u9009\u4F1A\u8BDD\u914D\u7F6E\uFF0C\u5DF2\u505C\u6B62\u6253\u5F00");
-    const threadId3 = r.thread.id;
+    const threadId2 = r.thread.id;
     await send("thread/name/set", {
-      threadId: threadId3,
+      threadId: threadId2,
       name: (serial.trim() + " \u6545\u969C\u539F\u56E0\u5206\u6790\u4E0E\u6392\u67E5\u5EFA\u8BAE").trim()
     });
     await send("thread/settings/update", {
-      threadId: threadId3,
+      threadId: threadId2,
       model: a.model,
       effort: a.effort,
       approvalPolicy: "on-request",
       sandboxPolicy: r.sandbox
     });
-    return threadId3;
+    return threadId2;
   });
-  const resumed = await withServer(
-    (send) => send("thread/resume", { threadId: threadId2 })
-  );
+}
+function validateResume(a, resumed) {
   const effective = resumed.sandbox?.type;
   const expected = {
     "read-only": "readOnly",
@@ -21672,35 +21901,38 @@ async function createThread(a, serial) {
     throw Error("\u4F1A\u8BDD\u6743\u9650\u4E0E\u9009\u62E9\u4E0D\u7B26\uFF0C\u8BF7\u5728 Codex \u4E2D\u624B\u52A8\u6838\u5BF9");
   if (resumed.model !== a.model || a.effort && resumed.reasoningEffort !== a.effort || resumed.approvalPolicy !== "on-request")
     throw Error("Codex \u65E0\u6CD5\u4FDD\u7559\u6240\u9009\u6A21\u578B\u6216\u5BA1\u6279\u7B56\u7565\uFF0C\u8BF7\u5728\u539F\u751F\u4F1A\u8BDD\u4E2D\u6838\u5BF9");
-  return { threadId: threadId2, restricted: effective !== expected };
+  return effective !== expected;
 }
 async function directory(threads) {
-  const { projects, models } = await withServer(catalog);
-  const paths = /* @__PURE__ */ new Map();
-  for (const p of projects)
-    for (const { path: path2 } of p.roots) paths.set(path2, p.name || basename(path2));
-  for (const t of threads)
-    if (t.cwd?.startsWith("/") && !paths.has(t.cwd))
-      paths.set(t.cwd, basename(t.cwd));
-  return {
-    models,
-    threads: threads.map((t) => ({
-      id: t.id,
-      title: (t.name || t.preview || t.id).slice(0, 80),
-      workspace: t.cwd
-    })),
-    workspaces: Array.from(paths, ([id2, title]) => ({
-      id: id2,
-      title: title + " \xB7 " + id2
-    }))
-  };
+  return withServer(async (send) => {
+    const { projects, models } = await catalog(send);
+    const recent = threads ?? await history(send);
+    const paths = /* @__PURE__ */ new Map();
+    for (const p of projects)
+      for (const { path: path2 } of p.roots) paths.set(path2, p.name || basename(path2));
+    for (const t of recent)
+      if (t.cwd?.startsWith("/") && !paths.has(t.cwd))
+        paths.set(t.cwd, basename(t.cwd));
+    return {
+      models,
+      threads: recent.map((t) => ({
+        id: t.id,
+        title: (t.name || t.preview || t.id).slice(0, 80),
+        workspace: t.cwd
+      })),
+      workspaces: Array.from(paths, ([id2, title]) => ({
+        id: id2,
+        title: title + " \xB7 " + id2
+      }))
+    };
+  });
 }
-async function openCodex(id2, params) {
+async function openCodex(id2) {
   if (!/^[a-f0-9-]{36}$/i.test(id2)) throw Error("\u4F1A\u8BDD ID \u65E0\u6548");
   await promisify(execFile)("/usr/bin/open", [
     "-a",
     "/Applications/ChatGPT.app",
-    "codex://threads/" + id2 + (params ? "?" + params : "")
+    "codex://threads/" + id2
   ]);
 }
 function readThread(threadId2) {
@@ -21737,6 +21969,14 @@ function backend(root = join2(
   const store = createQuestionStore(db);
   const service = createQuestionService(config2, store);
   const stop = new AbortController();
+  const chat = conversations(stop.signal);
+  function linked(member, id2) {
+    store.assertMember(member);
+    if (!store.currentThreads().includes(id2))
+      throw Error("\u5F53\u524D\u6210\u5458\u672A\u5173\u8054\u6B64\u4F1A\u8BDD");
+  }
+  let cached2, expires = 0;
+  const creating = /* @__PURE__ */ new Set();
   async function run(a) {
     if (a.action !== "list" && a.action !== "identify" && !store.profile()?.member)
       throw Error("\u8BF7\u5148\u586B\u5199\u6210\u5458\u7F16\u53F7");
@@ -21754,7 +21994,29 @@ function backend(root = join2(
         return { message: "\u5DF2\u4FDD\u5B58\u4F1A\u8BDD\u8BBE\u7F6E" };
       }
       case "directory":
-        return directory(await listThreads());
+        if (!cached2 || Date.now() >= expires) {
+          expires = Date.now() + 6e4;
+          cached2 = directory().catch((e) => {
+            cached2 = void 0;
+            throw e;
+          });
+        }
+        return cached2;
+      case "conversation":
+      case "follow":
+      case "interrupt": {
+        const check2 = () => linked(a.member, a.threadId);
+        check2();
+        if (a.action === "interrupt") return chat.interrupt(a.threadId);
+        if (a.action === "follow")
+          return chat.start(a.threadId, a.prompt, false, check2);
+        const result = await chat.view(a.threadId);
+        check2();
+        return result;
+      }
+      case "unlink":
+        if (chat.active(a.threadId)) throw Error("\u8BF7\u5148\u505C\u6B62\u5206\u6790\u518D\u53D6\u6D88\u5173\u8054");
+        break;
       case "navigate":
         if (!store.currentThreads().includes(a.id) || !(await readThread(a.id)).id)
           throw Error("\u5F53\u524D\u8D26\u53F7\u4E2D\u672A\u627E\u5230\u6B64\u4F1A\u8BDD");
@@ -21778,24 +22040,33 @@ function backend(root = join2(
         return { message: "\u8349\u7A3F\u5DF2\u66F4\u65B0" };
       case "spawn": {
         const { item } = store.read(a);
-        const { threadId: threadId2, restricted } = await createThread(a, item.serial);
-        await service.questions({
-          action: "link",
-          member: a.member,
-          id: a.id,
-          threadId: threadId2
-        });
+        if (creating.has(a.id)) throw Error("\u6B63\u5728\u521B\u5EFA\u5206\u6790\u4F1A\u8BDD");
+        creating.add(a.id);
         try {
-          await openCodex(threadId2, new URLSearchParams({ prompt: a.prompt }));
-          return {
-            threadId: threadId2,
-            message: restricted ? "Codex \u5C06\u6B64\u9879\u76EE\u9650\u5236\u4E3A\u53EA\u8BFB\uFF0C\u8BF7\u5728\u539F\u751F\u4F1A\u8BDD\u6838\u5BF9\u6743\u9650\u3002" : "\u5DF2\u5173\u8054\uFF0C\u8BF7\u5728 Codex \u6838\u5BF9\u5185\u5BB9\u540E\u53D1\u9001\u3002"
-          };
-        } catch {
-          return {
-            threadId: threadId2,
-            message: "\u5DF2\u5173\u8054\uFF0C\u6253\u5F00\u5931\u8D25\u3002\u8BF7\u590D\u5236\u5185\u5BB9\u540E\u70B9\u51FB\u7EE7\u7EED\u4F1A\u8BDD\u3002"
-          };
+          const workspace = a.workspace || join2(root, "workspace");
+          if (!a.workspace)
+            mkdirSync(workspace, { recursive: true, mode: 448 });
+          const threadId2 = await prepareThread(
+            { ...a, workspace },
+            item.serial
+          );
+          await service.questions({
+            action: "link",
+            member: a.member,
+            id: a.id,
+            threadId: threadId2
+          });
+          const state = await chat.start(
+            threadId2,
+            a.prompt,
+            true,
+            () => linked(a.member, threadId2),
+            (r) => validateResume(a, r)
+          );
+          cached2 = void 0;
+          return { threadId: threadId2, state };
+        } finally {
+          creating.delete(a.id);
         }
       }
       case "link":
@@ -21840,9 +22111,19 @@ var html = readFileSync2(
   new URL("./inbox.html", import.meta.url),
   "utf8"
 ).replaceAll("__VIEW_KEY__", key);
+var icons = [
+  {
+    src: "data:image/svg+xml;base64," + readFileSync2(new URL("./assets/question.svg", import.meta.url)).toString(
+      "base64"
+    ),
+    mimeType: "image/svg+xml",
+    sizes: ["any"]
+  }
+];
 var resource = {
+  icons,
   uri: "ui://questions/inbox-v1.html",
-  name: "Codex Easiclass Question",
+  name: "\u95EE\u9898",
   mimeType: "text/html;profile=mcp-app"
 };
 var annotations = {
@@ -21854,7 +22135,8 @@ var annotations = {
 var tools = [
   {
     name: "open_questions",
-    title: "Codex Easiclass Question",
+    icons,
+    title: "\u95EE\u9898",
     description: "\u6253\u5F00\u7B80\u9053\u4E91\u95EE\u9898\u4E2D\u5FC3\uFF1A\u6211\u7684\u95EE\u9898\u3001\u5904\u7406\u8BB0\u5F55\u3001\u6211\u53D1\u8D77\u7684\u3001\u4F1A\u8BDD\u5173\u8054\u4E0E\u95EE\u9898\u8D44\u6599\u3002\u4EC5\u663E\u793A\u754C\u9762\uFF0C\u4E0D\u63D0\u4EA4\u4EFB\u4F55\u8868\u5355\u3002",
     inputSchema: {
       type: "object",
@@ -21894,6 +22176,8 @@ var write = /* @__PURE__ */ new Set([
   "identify",
   "savePreferences",
   "spawn",
+  "follow",
+  "interrupt",
   "navigate",
   "link",
   "unlink",
@@ -21916,9 +22200,10 @@ async function handle(method, p = {}) {
         ].includes(p.protocolVersion) ? p.protocolVersion : "2025-11-25",
         capabilities: { tools: {}, resources: {} },
         serverInfo: {
+          icons,
           name: "codex-easiclass-question",
-          title: "Codex Easiclass Question",
-          version: "1.1.0"
+          title: "\u95EE\u9898",
+          version: "1.2.0"
         }
       };
     case "ping":

@@ -2,20 +2,23 @@
 import { chromium } from "playwright-core";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 const root = join(
   homedir(),
-  ".codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.1.0",
+  ".codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.2.0",
 );
 const spec = JSON.parse(readFileSync(join(root, ".mcp.json"), "utf8"))
   .mcpServers.questions;
+const temp = mkdtempSync(join(tmpdir(), "frame-test-"));
 const child = spawn(spec.command, spec.args, {
   cwd: root,
+  env: { ...process.env, CODEX_HOME: temp },
   stdio: ["pipe", "pipe", "inherit"],
 });
+child.once("exit", () => rmSync(temp, { recursive: true, force: true }));
 let seq = 0;
 const pending = new Map();
 const errors = [];

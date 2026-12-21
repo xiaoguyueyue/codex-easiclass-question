@@ -1,3 +1,4 @@
+import { conversations } from "./conversation.ts";
 import { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
 import { mkdirSync, chmodSync } from "node:fs";
@@ -16,7 +17,8 @@ import {
   listThreads,
   readThread,
   checkWorkspace,
-  createThread,
+  prepareThread,
+  validateResume,
   directory,
   openCodex,
 } from "./codex.ts";
@@ -56,6 +58,15 @@ export function backend(
   const store = createQuestionStore(db);
   const service = createQuestionService(config, store);
   const stop = new AbortController();
+  const chat = conversations(stop.signal);
+  function linked(member: string, id: string) {
+    store.assertMember(member);
+    if (!store.currentThreads().includes(id))
+      throw Error("当前成员未关联此会话");
+  }
+  let cached: ReturnType<typeof directory> | undefined,
+    expires = 0;
+  const creating = new Set<string>();
   async function run(a: Input) {
     if (
       a.action !== "list" &&
@@ -81,7 +92,29 @@ export function backend(
         return { message: "已保存会话设置" };
       }
       case "directory":
-        return directory(await listThreads());
+        if (!cached || Date.now() >= expires) {
+          expires = Date.now() + 60000;
+          cached = directory().catch((e) => {
+            cached = undefined;
+            throw e;
+          });
+        }
+        return cached;
+      case "conversation":
+      case "follow":
+      case "interrupt": {
+        const check = () => linked(a.member, a.threadId);
+        check();
+        if (a.action === "interrupt") return chat.interrupt(a.threadId);
+        if (a.action === "follow")
+          return chat.start(a.threadId, a.prompt, false, check);
+        const result = await chat.view(a.threadId);
+        check();
+        return result;
+      }
+      case "unlink":
+        if (chat.active(a.threadId)) throw Error("请先停止分析再取消关联");
+        break;
       case "navigate":
         if (
           !store.currentThreads().includes(a.id) ||
@@ -110,26 +143,33 @@ export function backend(
         return { message: "草稿已更新" };
       case "spawn": {
         const { item } = store.read(a);
-        const { threadId, restricted } = await createThread(a, item.serial);
-        await service.questions({
-          action: "link",
-          member: a.member,
-          id: a.id,
-          threadId,
-        });
+        if (creating.has(a.id)) throw Error("正在创建分析会话");
+        creating.add(a.id);
         try {
-          await openCodex(threadId, new URLSearchParams({ prompt: a.prompt }));
-          return {
+          const workspace = a.workspace || join(root, "workspace");
+          if (!a.workspace)
+            mkdirSync(workspace, { recursive: true, mode: 0o700 });
+          const threadId = await prepareThread(
+            { ...a, workspace },
+            item.serial,
+          );
+          await service.questions({
+            action: "link",
+            member: a.member,
+            id: a.id,
             threadId,
-            message: restricted
-              ? "Codex 将此项目限制为只读，请在原生会话核对权限。"
-              : "已关联，请在 Codex 核对内容后发送。",
-          };
-        } catch {
-          return {
+          });
+          const state = await chat.start(
             threadId,
-            message: "已关联，打开失败。请复制内容后点击继续会话。",
-          };
+            a.prompt,
+            true,
+            () => linked(a.member, threadId),
+            (r) => validateResume(a, r),
+          );
+          cached = undefined;
+          return { threadId, state };
+        } finally {
+          creating.delete(a.id);
         }
       }
       case "link":

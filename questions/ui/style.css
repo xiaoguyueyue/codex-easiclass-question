@@ -428,7 +428,7 @@ body.busy:after {
     opacity: 0.15;
   }
 }
-.busy button {
+.busy dialog button {
   cursor: progress;
 }
 .error {
@@ -530,41 +530,290 @@ select {
   padding-inline: 4px;
   gap: 6px;
 }
-.controls {
-  flex: 1 1 390px;
-  font-size: 13px;
+.brand {
+  font-size: 14px;
+  padding: 7px 10px 20px;
+}
+.brand svg {
+  width: 16px;
+}
+main {
   min-width: 0;
+}
+.wrap {
+  margin-top: 20px;
+  padding-bottom: 105px;
+}
+aside {
+  padding-bottom: 0;
+}
+.bottom {
+  background: var(--panel);
+  position: sticky;
+  bottom: 0;
+  padding: 12px 2px 16px;
+  border-top: 1px solid var(--line);
+}
+.bottom .flex {
+  padding-left: 10px;
+}
+.bottom .flex button {
+  width: auto;
+  font-size: 12px;
   gap: 4px;
 }
-.controls :is(input, select) {
-  display: block;
-  padding: 7px 6px;
-  margin: 0;
-  width: auto;
-  background: transparent;
+.bottom svg {
+  width: 16px;
+  height: 16px;
+}
+.row {
+  position: relative;
+  cursor: pointer;
+  border-radius: 9px;
+  border-bottom: none;
+  box-shadow: 0 1px var(--line);
+}
+.row button:not(.id):hover,
+.row:has(.id:hover) {
+  background: none;
+}
+.row:hover:not(:has(.id:hover)),
+.row:focus-within:not(:has(.id:focus)) {
+  background: var(--hover);
+}
+.row:active:not(:has(.id:active)) {
+  background: color-mix(in srgb, var(--fg) 13%, var(--bg));
+}
+.row .id {
+  justify-self: start;
+  padding: 6px;
   max-width: 100%;
 }
-.controls input {
-  flex: 1 1 168px;
-  min-width: min(160px, 100%);
+.row .id:hover {
+  color: var(--blue);
   background: var(--panel);
+}
+.project {
+  position: relative;
+  min-width: 0;
+}
+.project-label {
+  font-size: 13px;
+  margin-top: 12px;
+}
+.project:not(.compact) [name="workspace"] {
+  padding-right: 36px;
+}
+.project:not(.compact) .project-trigger {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+}
+.project-trigger {
+  font-size: 13px;
+  max-width: 100%;
+  gap: 5px;
+}
+.project-trigger svg:last-child {
+  width: 13px;
+}
+.project.compact {
+  max-width: 60%;
+}
+.projects {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  width: 100%;
+  z-index: 5;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 15px;
+  padding: 6px;
+  box-shadow: 0 8px 25px #0002;
+  overflow: hidden;
+}
+.projects.above {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
+.compact .projects {
+  width: min(280px, 100vw - 178px);
+}
+.projects .flex {
+  padding: 4px 8px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.projects input.project-query {
+  font-size: 13px;
+  background: none;
+  outline: none;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  color: var(--fg);
+}
+.projects svg,
+.machine svg {
+  width: 15px;
+  height: 15px;
+}
+.project-list {
+  overflow: auto;
+  padding-top: 4px;
+  overscroll-behavior: contain;
+}
+.project-list button {
+  width: 100%;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+dialog:has([name="firstMessage"]) {
+  width: min(510px, 96%);
+}
+dialog form h2:not(:first-child) {
+  margin: 18px 0 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.composer {
+  margin: 22px 0 8px;
+}
+.machine {
+  margin: 0 12px -10px;
+  padding: 4px 14px 15px;
+  font-size: 13px;
+  border-radius: 16px 16px 0 0;
+  background: var(--panel);
+}
+.editor {
+  background: var(--bg);
+  padding: 10px 12px;
+  border-radius: 21px;
+}
+.editor textarea {
+  min-height: 62px;
+  padding: 4px;
+  resize: vertical;
+  outline: none;
+}
+.editor:focus-within {
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--bg));
+}
+.controls {
+  gap: 0;
+  font-size: 13px;
+  min-width: 0;
+}
+.controls select {
+  appearance: none;
+  field-sizing: content;
+  width: auto;
+  background: transparent;
+  max-width: 40%;
+  padding: 7px 5px;
 }
 .controls select:hover {
   background: var(--hover);
 }
 .controls [name="model"] {
-  max-width: min(100%, 185px);
   margin-left: auto;
+  max-width: min(42%, 210px);
 }
-.controls select:has([value="danger-full-access"]:checked) {
+.controls [name="effort"] {
+  color: var(--muted);
+  margin-right: 6px;
+}
+.controls select:has([value="danger-full-access"]:checked),
+.full {
   color: light-dark(#b53f00, #ff945b);
 }
-dialog:has([name="prompt"]) {
-  width: min(660px, 95%);
+.controls .send {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
 }
-dialog .controls {
-  margin-top: 14px;
+.hint,
+.full {
+  display: block;
+  margin: 8px 5px;
+  font-size: 12px;
 }
-dialog label:has([name="confirmFullAccess"]) {
-  color: light-dark(#b53f00, #ff945b);
+main.chat-view {
+  display: flex;
+  flex-direction: column;
+}
+.chat-view header b {
+  font-weight: 500;
+  font-size: 14px;
+  max-width: 50%;
+}
+#messages,
+.reply {
+  width: min(820px, 100%);
+  margin: 0 auto;
+  padding: 14px 24px;
+}
+#messages {
+  flex: 1;
+  overflow: auto;
+}
+#messages article {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+  margin: 0 0 22px;
+}
+#messages .user {
+  background: var(--panel);
+  padding: 12px 18px;
+  border-radius: 20px;
+  margin-left: auto;
+  width: fit-content;
+  max-width: 85%;
+  max-height: 220px;
+  overflow: auto;
+}
+.reply {
+  padding-bottom: 90px;
+}
+#chatStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#reply {
+  min-height: 40px;
+}
+@media (max-width: 550px) {
+  .controls select {
+    max-width: 30%;
+  }
+  .machine {
+    padding-left: 8px;
+    gap: 3px;
+  }
+  .reply,
+  #messages {
+    padding-inline: 12px;
+  }
+}
+
+.editor textarea {
+  resize: none;
+  field-sizing: content;
+  max-height: 210px;
+}
+.editor textarea#reply {
+  min-height: 40px;
+}
+.machine .project-trigger {
+  background: var(--hover);
 }

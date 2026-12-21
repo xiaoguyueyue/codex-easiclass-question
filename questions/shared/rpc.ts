@@ -35,9 +35,22 @@ const extra = z.discriminatedUnion("action", [
     key: z.string().regex(/^\d{1,30}$/),
     value: z.string().max(100000).nullable(),
   }),
+  ...(["conversation", "interrupt"] as const).map((action) =>
+    z.object({
+      action: z.literal(action),
+      member: memberCode,
+      threadId: z.uuid(),
+    }),
+  ),
+  z.object({
+    action: z.literal("follow"),
+    member: memberCode,
+    threadId: z.uuid(),
+    prompt: z.string().trim().min(1).max(16000),
+  }),
   questionChatTarget.extend({
     action: z.literal("spawn"),
-    workspace: path.refine(Boolean),
+    workspace: path,
     model: z.string().min(1).max(256),
     effort: z.string().min(1).max(64).optional(),
     sandbox: z.enum(["read-only", "workspace-write", "danger-full-access"]),

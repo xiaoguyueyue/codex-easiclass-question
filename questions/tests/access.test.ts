@@ -50,6 +50,16 @@ test("Empty profile gates all data, ignores legacy defaults and remembers explic
   const next = await run({ action: "identify", member, previous: "" });
   assert.equal(next.member, member);
   assert(requests > 0);
+  for (const action of ["conversation", "follow", "interrupt"])
+    await assert.rejects(
+      run({
+        action,
+        member,
+        threadId: "12345678-1234-4123-8123-123456789012",
+        prompt: "test",
+      }),
+      /未关联/,
+    );
   const settings = {
     workspace: dir,
     context: "",

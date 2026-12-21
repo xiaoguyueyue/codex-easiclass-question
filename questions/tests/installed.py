@@ -1,9 +1,10 @@
 """Verify the installed server. Uses only queries and local automatic cache sync."""
-import subprocess,signal,json,re,pathlib,time
+import os,tempfile,subprocess,signal,json,re,pathlib,time
 signal.alarm(80)
-root=pathlib.Path.home()/'.codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.1.0'
+root=pathlib.Path.home()/'.codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.2.0'
 server=json.loads((root/'.mcp.json').read_text())['mcpServers']['questions']
-p=subprocess.Popen([server['command'],*server['args']],cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+isolated=tempfile.TemporaryDirectory()
+p=subprocess.Popen([server['command'],*server['args']],cwd=root,env=dict(os.environ,CODEX_HOME=isolated.name),stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 def send(method,**params):
     p.stdin.write(json.dumps(dict(id=1,jsonrpc='2.0',method=method,params=params))+'\n')
     p.stdin.flush()
