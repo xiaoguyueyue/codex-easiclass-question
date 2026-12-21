@@ -27,7 +27,7 @@ const extra = z.discriminatedUnion("action", [
     settings: preferences,
   }),
   z.object({ action: z.literal("index") }),
-  z.object({ action: z.literal("navigate"), id: z.uuid() }),
+  z.object({ action: z.literal("navigate"), member: memberCode, id: z.uuid() }),
   z.object({ action: z.literal("drafts"), member: memberCode }),
   z.object({
     action: z.literal("draft"),
@@ -35,28 +35,14 @@ const extra = z.discriminatedUnion("action", [
     key: z.string().regex(/^\d{1,30}$/),
     value: z.string().max(100000).nullable(),
   }),
-  ...(["conversation", "interrupt"] as const).map((action) =>
-    z.object({
-      action: z.literal(action),
-      member: memberCode,
-      threadId: z.uuid(),
-    }),
-  ),
-  z.object({
-    action: z.literal("follow"),
-    member: memberCode,
-    threadId: z.uuid(),
-    prompt: z.string().trim().min(1).max(16000),
-  }),
-  questionChatTarget.extend({
-    action: z.literal("spawn"),
-    workspace: path,
-    model: z.string().min(1).max(256),
-    effort: z.string().min(1).max(64).optional(),
-    sandbox: z.enum(["read-only", "workspace-write", "danger-full-access"]),
-    confirmFullAccess: z.boolean().optional(),
-    prompt: z.string().trim().min(1).max(16000),
-  }),
+  questionChatTarget.extend({ action: z.literal("analysisPreview") }),
+  questionChatTarget
+    .extend({
+      action: z.literal("spawn"),
+      workspace: path,
+      preview: z.string().length(64).optional(),
+    })
+    .strict(),
 ]);
 export const input = z.union([extra, questionsProcedure.input]);
 export type Input = z.infer<typeof input>;

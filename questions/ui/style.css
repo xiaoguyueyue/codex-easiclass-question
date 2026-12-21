@@ -288,12 +288,6 @@ p {
   border-radius: 14px;
   background: var(--panel);
 }
-.editor {
-  border: 1px solid var(--line);
-  box-shadow: 0 3px 12px #00000009;
-  border-radius: 22px;
-  padding: 14px;
-}
 textarea {
   width: 100%;
   min-height: 80px;
@@ -654,8 +648,7 @@ aside {
   margin: 0;
   color: var(--fg);
 }
-.projects svg,
-.machine svg {
+.projects svg {
   width: 15px;
   height: 15px;
 }
@@ -677,231 +670,47 @@ dialog form h2:not(:first-child) {
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
-main.chat-view {
-  display: flex;
-  flex-direction: column;
+.native-launch {
+  margin-top: 16px;
 }
-.chat-view header b {
-  font-weight: 500;
-  font-size: 14px;
-  max-width: 50%;
+.native-launch .flex.multi {
+  gap: 6px;
+  margin-bottom: 6px;
 }
-#messages,
-.reply {
-  width: min(820px, 100%);
-  margin: 0 auto;
-  padding: 14px 24px;
-}
-#messages {
-  flex: 1;
-  overflow: auto;
-}
-#messages article {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.75;
-  margin: 0 0 22px;
-}
-#messages .user {
+.native-launch .project-trigger {
+  max-width: 100%;
   background: var(--panel);
-  padding: 12px 18px;
-  border-radius: 20px;
-  margin-left: auto;
-  width: fit-content;
-  max-width: 85%;
-  max-height: 220px;
-  overflow: auto;
+  border-radius: 10px;
 }
-.reply {
-  padding-bottom: 90px;
-}
-#chatStatus {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-#reply {
-  min-height: 40px;
-}
-/* Composer: 39px project rail, 100px message surface at one or two lines. */
-.composer {
-  margin: 22px auto 8px;
-  container-type: inline-size;
-}
-.machine {
-  margin: 0 12px -12px;
-  height: 51px;
-  padding: 0 15px 12px;
-  gap: 6px;
-  background: light-dark(#f5f5f5, #2b2b2b);
-  border-radius: 16px 16px 0 0;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--fg);
-}
-.machine svg {
-  width: 16px;
-  height: 16px;
-}
-.machine .compact {
-  margin-left: 10px;
-  max-width: calc(100% - 106px);
-}
-.machine .project-trigger {
-  padding: 5px 10px;
-  height: 28px;
-  gap: 6px;
-  font-weight: 400;
-  border-radius: 16px;
-  background: light-dark(#ebebeb, #373737);
-}
-.machine .project-trigger svg:last-child {
-  display: none;
-}
-.machine .project-trigger[title=""] {
-  color: light-dark(#939393, #aaa);
-}
-.machine .project-trigger:hover,
-.machine .project-trigger[aria-expanded="true"] {
-  background: light-dark(#e4e4e4, #444);
-  color: var(--fg);
-}
-.editor {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 13px 8px 7px;
-  min-height: 100px;
-  border: 1px solid light-dark(#ededed, #444);
-  border-radius: 22px;
-  box-shadow:
-    0 2px 13px #00000008,
-    0 1px 3px #00000003;
-  background: light-dark(white, #303030);
-}
-.editor textarea,
-.editor textarea#reply {
-  display: block;
-  resize: none;
-  field-sizing: content;
-  max-height: 210px;
-  min-height: 40px;
-  padding: 0 5px;
-  font-size: 14px;
-  line-height: 21px;
-  outline: none;
-  background: transparent;
-  overflow-wrap: anywhere;
-  border-radius: 6px;
-}
-.editor textarea::placeholder {
-  color: light-dark(#bdbdbd, #929292);
-}
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  margin-top: auto;
-  font-size: 13px;
-  line-height: 18px;
-}
-.controls button {
-  border-radius: 14px;
-  height: 28px;
-  gap: 4px;
-  padding: 0 7px;
-  min-width: 0;
-  white-space: nowrap;
-  background: transparent;
-  transition: background-color 0.12s;
-}
-.controls button:hover,
-.controls button[aria-expanded="true"] {
+.native-launch .project-trigger:hover,
+.native-launch .project-trigger[aria-expanded="true"] {
   background: var(--hover);
 }
-.controls button:focus:not(:focus-visible),
+.native-launch small {
+  color: var(--muted);
+}
+#analysisPreview:not(:empty) {
+  background: var(--panel);
+  border-radius: 12px;
+  margin-top: 12px;
+  padding: 10px 14px;
+}
+#analysisPreview p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  margin: 0;
+}
 .project-trigger:focus:not(:focus-visible),
 .select-trigger:focus:not(:focus-visible) {
   outline: none;
 }
-.controls button:focus-visible,
 .project-trigger:focus-visible,
 .select-trigger:focus-visible,
 .flyout button:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--fg) 34%, transparent);
   outline-offset: 1px;
 }
-.controls button[data-menu="add"],
-.controls button[data-menu="dictate"],
-.controls .send {
-  width: 28px;
-  flex: 0 0 28px;
-  justify-content: center;
-  padding: 0;
-}
-.controls button[data-menu="permissions"] {
-  padding-inline: 6px;
-}
-.controls .elevated {
-  color: light-dark(#c9470e, #ff945b);
-}
-.controls button[data-menu="models"],
-.reply [data-menu="dictate"] {
-  margin-left: auto;
-}
-.controls [data-menu="models"] small {
-  color: light-dark(#8a8a8a, #bbb);
-  font-size: 13px;
-  flex: none;
-}
-.controls [data-menu="dictate"] svg {
-  width: 16px;
-  height: 16px;
-}
-.controls .send {
-  margin-left: 5px;
-  background: var(--fg);
-  color: var(--bg);
-}
-.controls .send:hover {
-  background: var(--fg);
-  opacity: 0.82;
-}
-.controls .send svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: 1.85;
-}
-.controls [data-menu="add"] svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: 1.9;
-}
-.editor:has(textarea:placeholder-shown) .send {
-  background: var(--blue);
-  color: white;
-  opacity: 0.55;
-}
-@container (max-width:355px) {
-  .controls button[data-menu="dictate"] {
-    display: none;
-  }
-  .machine {
-    padding-left: 9px;
-  }
-  .controls button[data-menu="models"] {
-    padding-inline: 3px;
-  }
-}
-@media (max-width: 550px) {
-  .reply,
-  #messages {
-    padding-inline: 12px;
-  }
-}
-/* Menus share a single surface, including those opened in a modal. */
 .flyout {
   position: fixed;
   inset: auto;
@@ -966,24 +775,12 @@ main.chat-view {
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-.flyout .model-list {
-  min-height: 60px;
-}
-.flyout .levels {
-  flex-shrink: 0;
-}
-.menu-label,
 .menu-empty {
   display: block;
   flex: none;
   padding: 6px 9px 4px;
   font-size: 12px;
   color: var(--muted);
-}
-.menu-label.divider {
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
-  margin: 5px 4px 0;
 }
 .menu-search {
   margin: 0 5px 4px;
@@ -998,20 +795,6 @@ main.chat-view {
   width: 14px;
   height: 14px;
   color: var(--muted);
-}
-.access-check,
-.dictation {
-  padding: 10px;
-}
-.flyout p {
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--muted);
-  margin: 5px 0 10px;
-}
-.preview-text {
-  white-space: pre-wrap;
-  font-size: 13px;
 }
 .select-trigger {
   height: 36px;

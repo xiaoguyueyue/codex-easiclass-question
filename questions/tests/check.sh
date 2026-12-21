@@ -12,7 +12,7 @@ run npm run test:ui
 run python3 tests/probe.py
 run python3 tests/upgrade.py
 run "$C" plugin list -m codex-easiclass-question --json
-run diff -qr ../plugins/questions "$HOME/.codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.2.1"
+run diff -qr ../plugins/questions "$HOME/.codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.3.0"
 run python3 tests/installed.py
 run node tests/frame-live.mjs
 run shasum -a 256 ../plugins/questions/{server.mjs,inbox.html,.mcp.json,.codex-plugin/plugin.json}

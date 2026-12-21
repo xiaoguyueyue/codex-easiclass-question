@@ -1,4 +1,4 @@
-// One anchored menu for the composer, editable suggestions and fixed choices.
+// One anchored menu for editable suggestions and fixed choices.
 // Mount under the active dialog so the top layer never escapes its focus scope.
 let activeMenu = null;
 function closeMenu(restore = false) {
@@ -33,10 +33,7 @@ function menuAt(anchor, width, alignRight = false) {
     );
     const up = rect.top - 14,
       down = innerHeight - rect.bottom - 14;
-    const above =
-      up > down &&
-      (anchor.closest(".controls") ||
-        down < Math.min(310, panel.scrollHeight + 10));
+    const above = up > down && down < Math.min(310, panel.scrollHeight + 10);
     Object.assign(panel.style, {
       left: left + "px",
       width: w + "px",

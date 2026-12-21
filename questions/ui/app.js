@@ -66,7 +66,7 @@ let board = { member: "", questions: [] },
   busy = false,
   people = [],
   drafts = [],
-  selectedWorkspace = "";
+  selectedWorkspace = null;
 const pages = { mine: "我的问题", created: "我发起的", history: "处理记录" };
 const date = (t) =>
   t
@@ -187,17 +187,6 @@ function listView() {
  ${tab !== "created" ? `<select aria-label="排序" id="sort">${["最近更新", "优先级优先", "最早更新"].map((x, i) => `<option value="${["latest", "priority", "oldest"][i]}" ${["latest", "priority", "oldest"][i] === sort ? "selected" : ""}>${x}</option>`).join("")}</select>` : ""}</div><div id="rows"></div>${tab === "created" && cursor ? btn("加载更多", "more", "pill") : ""}`;
 }
 let settings = { ...DEFAULT_QUESTION_PROMPTS, workspace: "" };
-const effortLabels = {
-  none: "关闭",
-  minimal: "极低",
-  low: "低",
-  medium: "中",
-  high: "高",
-  xhigh: "极高",
-  max: "最大",
-  ultra: "超高",
-  persistent: "持续",
-};
 const projectName = (path) =>
   path.split("/").filter(Boolean).pop() || "选择项目";
 function projectField(value, compact = false) {
@@ -273,6 +262,7 @@ document.addEventListener("click", (e) => {
     const path = choice.dataset.path;
     box.querySelector("[name=workspace]").value = path;
     const label = box.querySelector(".project-trigger span");
+    if (label) selectedWorkspace = path;
     if (label) label.textContent = path ? projectName(path) : "不在项目中工作";
     box.querySelector(".project-trigger").title = path;
     closeProjects();
@@ -327,11 +317,6 @@ function preferencesDialog() {
       if (v.workspace.trim() && !v.workspace.trim().startsWith("/"))
         throw Error("请输入项目绝对路径");
       const previous = settings;
-      const input = $("#prompt");
-      const edited =
-        input &&
-        input.value !==
-          questionAnalysisPrompt(detail.item.serial, previous.firstMessage);
       const member = v.member.trim();
       if (!/^[\w.@+-]+$/.test(member)) throw Error("请填写有效的成员编号");
       delete v.member;
@@ -343,22 +328,18 @@ function preferencesDialog() {
         firstMessage: v.firstMessage.trim(),
         context: v.context.trim(),
       };
-      selectedWorkspace = "";
+      selectedWorkspace = null;
       if (changed) {
         await call("identify", { member, previous: board.member });
         await load();
         await go("mine");
         return;
       }
-      if (input) {
-        if (!edited)
-          input.value = questionAnalysisPrompt(
-            detail.item.serial,
-            settings.firstMessage,
-          );
-        if (previous.workspace !== settings.workspace)
-          $("main .project").outerHTML = projectField(settings.workspace, true);
-      }
+      if ($("main .project") && previous.workspace !== settings.workspace)
+        $("main .project").outerHTML = projectField(settings.workspace, true);
+      $("#analysisPreview")?.replaceChildren();
+      if ($("#analysisPreview"))
+        delete $("#analysisPreview").dataset.fingerprint;
       notify(r.message);
     },
   );
@@ -404,6 +385,15 @@ function gate() {
     });
 }
 
+function nativeLaunch() {
+  return `<div class="native-launch">
+  <div class="flex multi">${projectField(selectedWorkspace ?? settings.workspace, true)}
+    ${btn("预览内容", "previewAnalysis", "spacer sub")}
+    ${btn(creating ? "正在创建…" : "开始分析 ↗", "analyze", "primary")}
+  </div>
+  <small>在 Codex 中以只读权限开始分析。发送提示词和工单描述，不含附件。</small>
+  <div id="analysisPreview"></div></div>`;
+}
 function details() {
   const q = detail.item,
     linked = board.questions.find((x) => x.id === q.id)?.threadIds || [];
@@ -420,8 +410,8 @@ function details() {
    detail.kind === "initiatedDetail"
      ? ""
      : `<hr><div class="flex multi"><b>问题会话</b>${btn(icon("link") + "关联已有会话", "link", "pill spacer")}${linked.length ? btn(icon("plus") + "新建会话", "new:" + q.id, "pill") : ""}</div>
- ${linked.map((n) => `<div class="flex multi">${btn(icon("chat") + esc(thread(n)?.title || q.serial + " 故障原因分析与排查建议"), "chat:" + n)}${btn("继续会话", "chat:" + n, "spacer sub")}${btn("取消关联", "unlink:" + n, "sub")}</div>`).join("")}
- ${linked.length && !detail.compose ? "" : editor(q)}`
+ ${linked.map((n) => `<div class="flex multi">${btn(icon("chat") + esc(thread(n)?.title || q.serial + " 故障原因分析与排查建议"), "chat:" + n)}${btn("在 Codex 中打开 ↗", "chat:" + n, "spacer sub")}${btn("取消关联", "unlink:" + n, "sub")}</div>`).join("")}
+ ${linked.length && !detail.compose ? "" : nativeLaunch()}`
  }`;
 }
 function render() {
@@ -454,20 +444,10 @@ async function load() {
 let directoryRequest;
 async function sessions(force = false) {
   if (directoryRequest) return directoryRequest;
-  if (directory.models?.length && !force) return;
+  if (directory.loaded && !force) return;
   directoryRequest = call("directory")
     .then((data) => {
-      directory = data;
-      if ($("#prompt") && !$("main [name=model]").value) {
-        const fresh = document.createElement("div");
-        fresh.innerHTML = controls();
-        for (const name of [
-          "[name=model]",
-          "[name=effort]",
-          "[data-menu=models]",
-        ])
-          $(".controls " + name).replaceWith(fresh.querySelector(name));
-      }
+      directory = { ...data, loaded: true };
       const active = document.querySelector(".projects:not([hidden])");
       if (active) fillProjects(active.closest(".project"));
     })
@@ -541,7 +521,7 @@ async function openItem(id, own = false, compose = false) {
   if (entry) entry.unread = false;
   detail = { ...data, active: false, checking: true, compose };
   render();
-  if (compose) $("#prompt")?.focus();
+  if (compose) $("[data-action=analyze]")?.focus();
   void call("open", { id, refresh: true })
     .then((fresh) => {
       if (at !== route) return;
@@ -853,7 +833,7 @@ function choose(name, label, items, init = "") {
 async function link() {
   const at = route,
     id = detail.item.id;
-  if (!directory.models?.length) notify("正在读取本机会话…");
+  if (!directory.loaded) notify("正在读取本机会话…");
   await sessions(true);
   if (route !== at) return;
   const eligible = (
@@ -876,163 +856,50 @@ async function link() {
     },
   );
 }
-let currentChat = null,
-  route = 0,
+let route = 0,
   creating = false;
 function leave() {
   closeMenu();
   route++;
-  currentChat = null;
   detail = null;
   steps = [];
-  main.classList.remove("chat-view");
-}
-document.addEventListener("keydown", (e) => {
-  if (e.isComposing || e.key !== "Enter" || e.shiftKey || modal.open) return;
-  if (e.target.id === "reply" && !$(".reply .editor").hidden) {
-    e.preventDefault();
-    void follow().catch(error);
-  }
-  if (e.target.id === "prompt" && (e.metaKey || e.ctrlKey)) {
-    e.preventDefault();
-    void spawn().catch(error);
-  }
-});
-function showChat(id, title) {
-  leave();
-  currentChat = { id, title };
-  nav();
-  main.classList.add("chat-view");
-  main.innerHTML = `<header class="flex">${btn(icon("back") + "问题详情", "return", "sub")}<b class="truncate">${esc(title)}</b>${id ? btn("在 Codex 中打开 ↗", "native:" + id, "sub spacer") : ""}</header>
- <section id="messages" aria-live="polite"></section>
- <div class="reply"><small id="chatStatus">正在打开会话…</small>
- <div class="editor" hidden><textarea rows="1" id="reply" aria-label="继续提问" placeholder="随心输入"></textarea>${controls(true)}</div></div>`;
-  return currentChat;
-}
-function paintChat(chat, state) {
-  if (chat !== currentChat) return;
-  if (state.restricted && !chat.notified) {
-    chat.notified = true;
-    notify("本项目仅允许只读，已按只读权限开始分析");
-  }
-  clearTimeout(chat.poll);
-  const messages = $("#messages"),
-    bottom =
-      messages.scrollHeight - messages.clientHeight - messages.scrollTop < 60;
-  // Preserve scroll, selection and completed messages while deltas stream.
-  state.messages.forEach((m, i) => {
-    let element = messages.children[i];
-    if (!element) {
-      element = document.createElement("article");
-      messages.append(element);
-    }
-    element.className = m.role === "user" ? "user" : "assistant";
-    if (element.textContent !== m.text) element.textContent = m.text;
-  });
-  while (messages.children.length > state.messages.length)
-    messages.lastElementChild.remove();
-  if (bottom) messages.scrollTop = messages.scrollHeight;
-  $("#chatStatus").innerHTML =
-    esc(state.issue || state.status || "") +
-    (state.running ? btn("停止", "stop", "pill") : "");
-  $(".reply .editor").hidden = state.running;
-  if (state.running)
-    chat.poll = setTimeout(() => {
-      if (currentChat === chat) pollChat(chat);
-    }, 700);
-}
-async function pollChat(chat) {
-  try {
-    paintChat(chat, await call("conversation", { threadId: chat.id }));
-  } catch (e) {
-    if (currentChat === chat) $("#chatStatus").textContent = e.message;
-  }
-}
-function openChat(id) {
-  const q = board.questions.find((x) => x.threadIds.includes(id));
-  if (!q) throw Error("请刷新关联会话");
-  const chat = showChat(
-    id,
-    thread(id)?.title || q.serial + " 故障原因分析与排查建议",
-  );
-  chat.ticket = q.id;
-  void pollChat(chat);
-}
-async function follow() {
-  const chat = currentChat;
-  const prompt = $("#reply").value.trim();
-  if (!prompt || chat.sending) return;
-  chat.sending = true;
-  try {
-    const state = await call("follow", { threadId: chat.id, prompt });
-    if (currentChat === chat) {
-      $("#reply").value = "";
-      paintChat(chat, state);
-    }
-  } finally {
-    chat.sending = false;
-  }
 }
 async function spawn() {
-  if (creating) throw Error("正在创建分析会话，请稍候");
-  if (!detail) return;
-  const item = detail.item;
-  const value = (name) => $("main [name=" + name + "]").value;
-  const workspace = value("workspace"),
-    model = value("model"),
-    effort = value("effort"),
-    sandbox = value("sandbox");
-  const confirmFullAccess = $(".controls").dataset.fullConfirmed === "true";
-
-  if (!model) {
-    void sessions(true).catch(error);
-    throw Error("正在获取可用模型，请稍后重试");
-  }
-  if (sandbox === "danger-full-access" && !confirmFullAccess)
-    throw Error("请重新选择并确认完全访问权限");
-  const msg = $("#prompt").value.trim();
-  if (!msg) throw Error("请输入分析内容");
-  const prompt = analysisText(item, msg);
-  if (prompt.length > 16000)
-    throw Error("内容超过 16000 字，请缩短提问或工单描述");
-  selectedWorkspace = workspace;
+  if (creating || !detail) return;
+  const at = route,
+    item = detail.item,
+    member = board.member;
+  const workspace = $("main [name=workspace]").value;
+  const button = $("[data-action=analyze]");
   creating = true;
-  const title = item.serial + " 故障原因分析与排查建议",
-    waiting = showChat("", title);
-  waiting.ticket = item.id;
-  $("#messages").innerHTML = `<article class="user">${esc(msg)}</article>`;
-  $("#chatStatus").textContent = "正在创建分析会话…";
+  button.disabled = true;
+  button.textContent = "正在创建…";
   try {
     const r = await call("spawn", {
       id: item.id,
-      prompt,
       workspace,
-      model,
-      effort: effort || undefined,
-      sandbox,
-      confirmFullAccess,
+      preview: $("#analysisPreview").dataset.fingerprint,
     });
-    directory.threads.unshift({ id: r.threadId, title, workspace });
+    if (member !== board.member) return;
     const row = board.questions.find((x) => x.id === item.id);
     if (row && !row.threadIds.includes(r.threadId)) {
       row.threadIds.push(r.threadId);
       row.startedAt = Date.now();
     }
-    if (waiting !== currentChat) {
-      nav();
-      return;
-    }
-    const chat = showChat(r.threadId, title);
-    chat.ticket = item.id;
-    paintChat(chat, r.state);
-  } catch (e) {
-    if (currentChat === waiting) {
-      await openItem(item.id);
-      if ($("#prompt")) $("#prompt").value = msg;
-    }
-    throw e;
+    if (at === route && detail) {
+      detail.compose = false;
+      const top = main.scrollTop;
+      render();
+      main.scrollTop = top;
+    } else nav();
+    notify(r.message);
   } finally {
     creating = false;
+    const current = $("[data-action=analyze]");
+    if (current) {
+      current.disabled = false;
+      current.textContent = "开始分析 ↗";
+    }
   }
 }
 async function action(a, id) {
@@ -1058,8 +925,6 @@ async function action(a, id) {
       render();
       break;
     case "sync": {
-      if (currentChat)
-        return currentChat.id ? pollChat(currentChat) : undefined;
       if (q) return openItem(q.id, detail.kind === "initiatedDetail");
       const at = route;
       notify("正在同步…");
@@ -1105,19 +970,29 @@ async function action(a, id) {
     case "link":
       return link();
     case "chat":
-      return openChat(id);
-    case "native":
       return call("navigate", { id });
-    case "return":
-      return openItem(currentChat.ticket);
+    case "previewAnalysis": {
+      const panel = $("#analysisPreview");
+      if (panel.childElementCount) {
+        panel.replaceChildren();
+        return;
+      }
+      const { text, fingerprint } = await call("analysisPreview", { id: q.id });
+      if (panel.isConnected && fingerprint)
+        panel.dataset.fingerprint = fingerprint;
+      if (panel.isConnected) {
+        panel.innerHTML = `<p></p>${btn("复制内容", "copyAnalysis", "sub")}`;
+        panel.querySelector("p").textContent = text;
+      }
+      return;
+    }
+    case "copyAnalysis":
+      await call("copy", { text: $("#analysisPreview p").textContent });
+      return notify("已复制分析内容");
     case "new":
       return openItem(id, false, true);
     case "analyze":
       return spawn();
-    case "follow":
-      return follow();
-    case "stop":
-      return call("interrupt", { threadId: currentChat.id });
     case "unlink":
       return dialog(
         "取消关联",
@@ -1222,10 +1097,7 @@ document.addEventListener("click", (e) => {
       "back",
       "sync",
       "chat",
-      "return",
       "analyze",
-      "stop",
-      "follow",
       "copy",
       "serial",
       "preferences",
@@ -1259,7 +1131,6 @@ async function enter() {
   }
   setInterval(async () => {
     if (
-      currentChat ||
       busy ||
       modal.open ||
       detail ||
@@ -1269,15 +1140,9 @@ async function enter() {
       return;
     try {
       const idx = await call("index");
-      if (
-        !currentChat &&
-        !busy &&
-        !modal.open &&
-        !detail &&
-        idx.revision !== board.revision
-      ) {
+      if (!busy && !modal.open && !detail && idx.revision !== board.revision) {
         const next = await call("list");
-        if (!currentChat && !busy && !modal.open && !detail) {
+        if (!busy && !modal.open && !detail) {
           if (next.member !== board.member) {
             await load();
             await go("mine");

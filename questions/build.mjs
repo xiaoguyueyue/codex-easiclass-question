@@ -17,7 +17,7 @@ const code =
   domain +
   src("ui/host.js") +
   "\n" +
-  ["app", "controls", "composer"].map((f) => src("ui/" + f + ".js")).join("\n");
+  ["app", "controls"].map((f) => src("ui/" + f + ".js")).join("\n");
 new Function(code);
 const html =
   '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Codex Easiclass Question</title><style>' +

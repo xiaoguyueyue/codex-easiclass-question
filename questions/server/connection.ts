@@ -3,16 +3,8 @@ import { createInterface } from "node:readline";
 const binary =
   "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex";
 export type Send = (method: string, params: object) => Promise<any>;
-export type Notice = (method: string, params: any) => void;
-
-// Keep a turn's stdio transport alive until completion; route asynchronous
-// notifications separately from responses (server requests have their own IDs).
-export async function withServer<T>(
-  fn: (send: Send) => Promise<T>,
-  notice?: Notice,
-  signal?: AbortSignal,
-) {
-  signal?.throwIfAborted();
+// No persistent chat transport. Release the app-server before opening the native thread.
+export async function withServer<T>(fn: (send: Send) => Promise<T>) {
   const child = spawn(binary, ["app-server"], {
     stdio: ["pipe", "pipe", "ignore"],
   });
@@ -28,7 +20,6 @@ export async function withServer<T>(
   const stop = () => {
     child.kill();
   };
-  signal?.addEventListener("abort", stop, { once: true });
   child.stdin.on("error", () => {});
   child.on("error", () => lines.close());
   lines.on("line", (line) => {
@@ -51,20 +42,16 @@ export async function withServer<T>(
           message: "Interactive request unavailable in this view",
         },
       });
-      notice?.("interactive/request", {});
       return;
     }
-    notice?.(r.method, r.params || {});
   });
   lines.on("close", () => {
     for (const cb of pending.values())
       cb({ error: { message: "会话服务已断开" } });
-    notice?.("connection/closed", {});
   });
   const send: Send = (method, params) =>
     new Promise((resolve, reject) => {
-      if (child.stdin.destroyed || signal?.aborted)
-        return reject(Error("会话服务已关闭"));
+      if (child.stdin.destroyed) return reject(Error("会话服务已关闭"));
       const requestId = ++id;
       const timer = setTimeout(() => {
         pending.delete(requestId);
@@ -80,13 +67,12 @@ export async function withServer<T>(
     });
   try {
     await send("initialize", {
-      clientInfo: { name: "questions_inbox", version: "1.2.1" },
+      clientInfo: { name: "questions_inbox", version: "1.3.0" },
       capabilities: { experimentalApi: true },
     });
     write({ method: "initialized" });
     return await fn(send);
   } finally {
-    signal?.removeEventListener("abort", stop);
     child.stdin.end();
     const grace = setTimeout(stop, 3000);
     grace.unref();

@@ -50,16 +50,22 @@ test("Empty profile gates all data, ignores legacy defaults and remembers explic
   const next = await run({ action: "identify", member, previous: "" });
   assert.equal(next.member, member);
   assert(requests > 0);
+  const id = "12345678-1234-4123-8123-123456789012";
   for (const action of ["conversation", "follow", "interrupt"])
-    await assert.rejects(
-      run({
-        action,
-        member,
-        threadId: "12345678-1234-4123-8123-123456789012",
-        prompt: "test",
-      }),
-      /未关联/,
+    assert(
+      !input.safeParse({ action, member, threadId: id, prompt: "test" })
+        .success,
     );
+  await assert.rejects(run({ action: "navigate", id, member }), /未关联/);
+  assert(
+    !input.safeParse({
+      action: "spawn",
+      member,
+      id: "case_01",
+      workspace: dir,
+      prompt: "override",
+    }).success,
+  );
   const settings = {
     workspace: dir,
     context: "",
@@ -86,4 +92,23 @@ test("Empty profile gates all data, ignores legacy defaults and remembers explic
   api = backend(dir);
   assert.equal((await run({ action: "list" })).member, member);
   assert.deepEqual(await run({ action: "preferences" }), settings);
+});
+
+import { analysisText, redact } from "../server/analysis.ts";
+test("native handoff masks labelled credentials, preserves serial and normal lines", () => {
+  const item = {
+    serial: "Q-23",
+    description:
+      '测试账号：demo-hidden\n登录密码：value hidden\n密码 hidden\n密码=hidden\npassword: hidden\n"pwd": "hidden words"\nAuthorization: Bearer hidden\nAPI_KEY=hidden\nToken:hidden\n口令：\n\n  hidden\n无法登录',
+  };
+  const result = analysisText(item, {
+    context: "上下文 {{serial}}",
+    firstMessage: "分析 {{serial}}",
+  });
+  assert(result.startsWith("分析 Q-23\n\n上下文 Q-23"));
+  assert(!result.includes("hidden"));
+  assert(result.includes("[已隐藏]"));
+  assert(result.endsWith("无法登录"));
+  assert(item.description.includes("hidden"));
+  assert.equal(redact("密码重置页面报错"), "密码重置页面报错");
 });

@@ -2,7 +2,8 @@ import { withServer, type Send } from "./connection.ts";
 export { withServer };
 import { basename } from "node:path";
 import { stat } from "node:fs/promises";
-import type { Input } from "../shared/rpc.ts";
+import { randomUUID } from "node:crypto";
+import { redact } from "./analysis.ts";
 
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
@@ -39,26 +40,9 @@ async function history(send: Send, ids?: string[]) {
   } while (cursor && result.length < 500 && !ids);
   return result.slice(0, 500);
 }
-type Model = {
-  model: string;
-  displayName: string;
-  hidden: boolean;
-  isDefault: boolean;
-  supportedReasoningEfforts: { reasoningEffort: string }[];
-  defaultReasoningEffort: string;
-};
 type Project = { id: string; name: string; roots: { path: string }[] };
 async function catalog(send: Send) {
-  const models: Model[] = [];
   let cursor: string | null = null;
-  do {
-    const page: { data: Model[]; nextCursor: string | null } = await send(
-      "model/list",
-      { cursor },
-    );
-    models.push(...page.data.filter((m) => !m.hidden));
-    cursor = page.nextCursor;
-  } while (cursor);
   const projects: Project[] = [];
   do {
     const page: { data: Project[]; nextCursor: string | null } = await send(
@@ -68,16 +52,7 @@ async function catalog(send: Send) {
     projects.push(...page.data);
     cursor = page.nextCursor;
   } while (cursor);
-  return {
-    projects,
-    models: models.map((m) => ({
-      id: m.model,
-      title: m.displayName || m.model,
-      isDefault: m.isDefault,
-      efforts: m.supportedReasoningEfforts.map((e) => e.reasoningEffort),
-      effort: m.defaultReasoningEffort,
-    })),
-  };
+  return projects;
 }
 export async function checkWorkspace(path: string) {
   if (
@@ -86,83 +61,53 @@ export async function checkWorkspace(path: string) {
   )
     throw Error("请选择本机已有的项目目录");
 }
-export async function prepareThread(
-  a: Extract<Input, { action: "spawn" }>,
-  serial: string,
-) {
-  if (a.sandbox === "danger-full-access" && !a.confirmFullAccess)
-    throw Error("请先确认完全访问权限");
-  await checkWorkspace(a.workspace);
+export async function prepareThread(workspace: string, serial: string) {
+  await checkWorkspace(workspace);
   return withServer(async (send) => {
-    const { models, projects } = await catalog(send);
-    const model = models.find((m) => m.id === a.model);
-    if (!model || (a.effort && !model.efforts.includes(a.effort)))
-      throw Error("模型或推理强度不可用，请刷新");
+    const projects = await catalog(send);
     const project = projects.find((p) =>
-      p.roots.some((r) => r.path === a.workspace),
+      p.roots.some((r) => r.path === workspace),
     );
     const r = await send("thread/start", {
-      cwd: a.workspace,
+      cwd: workspace,
       projectId: project?.id,
-      model: a.model,
-      sandbox: a.sandbox,
+      sandbox: "read-only",
       approvalPolicy: "on-request",
       historyMode: "paginated",
-      config: a.effort ? { model_reasoning_effort: a.effort } : undefined,
     });
-    const expected = {
-      "read-only": "readOnly",
-      "workspace-write": "workspaceWrite",
-      "danger-full-access": "dangerFullAccess",
-    }[a.sandbox];
-    if (
-      r.approvalPolicy !== "on-request" ||
-      r.sandbox?.type !== expected ||
-      r.model !== a.model ||
-      (a.effort && r.reasoningEffort !== a.effort)
-    )
-      throw Error("Codex 未采用所选会话配置，已停止打开");
+    if (r.sandbox?.type !== "readOnly" || r.approvalPolicy !== "on-request")
+      throw Error("Codex 未采用只读设置，已停止创建分析");
     const threadId: string = r.thread.id;
     await send("thread/name/set", {
       threadId,
-      name: (serial.trim() + " 故障原因分析与排查建议").trim(),
+      name: redact(serial).slice(0, 80) + " 故障原因分析与排查建议",
     });
-    // Materialize overrides for the separate desktop process. thread/start alone
-    // only sets these defaults in the current app-server process.
     await send("thread/settings/update", {
       threadId,
-      model: a.model,
-      effort: a.effort,
       approvalPolicy: "on-request",
       sandboxPolicy: r.sandbox,
     });
     return threadId;
   });
 }
-export function validateResume(
-  a: Extract<Input, { action: "spawn" }>,
-  resumed: any,
-) {
-  // A fresh client can narrow permissions in an untrusted project. Never alter trust.
-  const effective = resumed.sandbox?.type;
-  const expected = {
-    "read-only": "readOnly",
-    "workspace-write": "workspaceWrite",
-    "danger-full-access": "dangerFullAccess",
-  }[a.sandbox];
-  if (effective !== expected && effective !== "readOnly")
-    throw Error("会话权限与选择不符，请在 Codex 中手动核对");
-  if (
-    resumed.model !== a.model ||
-    (a.effort && resumed.reasoningEffort !== a.effort) ||
-    resumed.approvalPolicy !== "on-request"
-  )
-    throw Error("Codex 无法保留所选模型或审批策略，请在原生会话中核对");
-  return effective !== expected;
+
+// Use a separate, detached client: resuming here would start processing the
+// queue in our short-lived process instead of the desktop that owns approvals.
+export async function queueAnalysis(threadId: string, text: string) {
+  await withServer(async (send) => {
+    const clientUserMessageId = randomUUID();
+    const result = await send("thread/queue/add", {
+      threadId,
+      clientUserMessageId,
+      input: [{ type: "text", text, text_elements: [] }],
+    });
+    if (result.queuedSubmission?.clientUserMessageId !== clientUserMessageId)
+      throw Error("未确认首条消息是否已排队");
+  });
 }
 export async function directory(threads?: Thread[]) {
   return withServer(async (send) => {
-    const { projects, models } = await catalog(send);
+    const projects = await catalog(send);
     const recent = threads ?? (await history(send));
     const paths = new Map<string, string>();
     for (const p of projects)
@@ -171,10 +116,9 @@ export async function directory(threads?: Thread[]) {
       if (t.cwd?.startsWith("/") && !paths.has(t.cwd))
         paths.set(t.cwd, basename(t.cwd));
     return {
-      models,
       threads: recent.map((t) => ({
         id: t.id,
-        title: (t.name || t.preview || t.id).slice(0, 80),
+        title: redact(t.name || t.preview || t.id).slice(0, 80),
         workspace: t.cwd,
       })),
       workspaces: Array.from(paths, ([id, title]) => ({
@@ -184,12 +128,17 @@ export async function directory(threads?: Thread[]) {
     };
   });
 }
-export async function openCodex(id: string) {
-  if (!/^[a-f0-9-]{36}$/i.test(id)) throw Error("会话 ID 无效");
+export function nativeLinks(id: string, wake = false) {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
+    throw Error("会话 ID 无效");
+  const root = "codex://threads/";
+  return wake ? [root + "wake/" + id, root + id] : [root + id];
+}
+export async function openCodex(id: string, wake = false) {
   await promisify(execFile)("/usr/bin/open", [
     "-a",
     "/Applications/ChatGPT.app",
-    "codex://threads/" + id,
+    ...nativeLinks(id, wake),
   ]);
 }
 // Empty named threads do not appear in the normal history until their first turn.

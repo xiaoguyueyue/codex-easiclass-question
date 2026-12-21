@@ -1,4 +1,4 @@
-import { conversations } from "./conversation.ts";
+import { analysisText } from "./analysis.ts";
 import { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
 import { mkdirSync, chmodSync } from "node:fs";
@@ -11,14 +11,14 @@ import {
 import { createQuestionService } from "./questions/service.ts";
 import { questionsProcedure } from "../shared/schemas/questions.ts";
 import { preferences, type Input } from "../shared/rpc.ts";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DEFAULT_QUESTION_PROMPTS } from "../shared/domain/questions.ts";
 import {
   listThreads,
   readThread,
   checkWorkspace,
   prepareThread,
-  validateResume,
+  queueAnalysis,
   directory,
   openCodex,
 } from "./codex.ts";
@@ -28,6 +28,7 @@ export function backend(
     "plugins/data/codex-easiclass-question",
   ),
   config = root,
+  launch = openCodex,
 ) {
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const path = join(root, "questions.db");
@@ -58,7 +59,6 @@ export function backend(
   const store = createQuestionStore(db);
   const service = createQuestionService(config, store);
   const stop = new AbortController();
-  const chat = conversations(stop.signal);
   function linked(member: string, id: string) {
     store.assertMember(member);
     if (!store.currentThreads().includes(id))
@@ -66,7 +66,14 @@ export function backend(
   }
   let cached: ReturnType<typeof directory> | undefined,
     expires = 0;
-  const creating = new Set<string>();
+  function settings() {
+    const row = db.prepare("SELECT value FROM preferences WHERE id=1").get();
+    return row
+      ? preferences.parse(JSON.parse(String(row.value)))
+      : { ...DEFAULT_QUESTION_PROMPTS, workspace: "" };
+  }
+  const fingerprint = (text: string) =>
+    createHash("sha256").update(text).digest("hex");
   async function run(a: Input) {
     if (
       a.action !== "list" &&
@@ -75,13 +82,11 @@ export function backend(
     )
       throw Error("请先填写成员编号");
     switch (a.action) {
-      case "preferences": {
-        const row = db
-          .prepare("SELECT value FROM preferences WHERE id=1")
-          .get();
-        return row
-          ? preferences.parse(JSON.parse(String(row.value)))
-          : { ...DEFAULT_QUESTION_PROMPTS, workspace: "" };
+      case "preferences":
+        return settings();
+      case "analysisPreview": {
+        const text = analysisText(store.read(a).item, settings());
+        return { text, fingerprint: fingerprint(text) };
       }
       case "savePreferences": {
         if (a.settings.workspace) await checkWorkspace(a.settings.workspace);
@@ -100,28 +105,12 @@ export function backend(
           });
         }
         return cached;
-      case "conversation":
-      case "follow":
-      case "interrupt": {
-        const check = () => linked(a.member, a.threadId);
-        check();
-        if (a.action === "interrupt") return chat.interrupt(a.threadId);
-        if (a.action === "follow")
-          return chat.start(a.threadId, a.prompt, false, check);
-        const result = await chat.view(a.threadId);
-        check();
-        return result;
-      }
-      case "unlink":
-        if (chat.active(a.threadId)) throw Error("请先停止分析再取消关联");
-        break;
       case "navigate":
-        if (
-          !store.currentThreads().includes(a.id) ||
-          !(await readThread(a.id)).id
-        )
+        linked(a.member, a.id);
+        if ((await readThread(a.id)).id !== a.id)
           throw Error("当前账号中未找到此会话");
-        await openCodex(a.id);
+        linked(a.member, a.id);
+        await launch(a.id);
         return { ok: true };
       case "index":
         return service.index();
@@ -143,33 +132,59 @@ export function backend(
         return { message: "草稿已更新" };
       case "spawn": {
         const { item } = store.read(a);
-        if (creating.has(a.id)) throw Error("正在创建分析会话");
-        creating.add(a.id);
+        const text = analysisText(item, settings());
+        if (a.preview && a.preview !== fingerprint(text))
+          throw Error("工单或设置已更改，请重新预览后开始分析");
+        if (text.length > 16000)
+          throw Error("分析内容超过 16000 字，请预览并手动精简后发送");
+        const key = JSON.stringify(["analysis", a.member, a.id]),
+          owner = randomUUID(),
+          now = Date.now();
+        if (
+          !db
+            .prepare(
+              "INSERT INTO operations VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE operations.expires < ?",
+            )
+            .run(key, owner, now + 180000, now).changes
+        )
+          throw Error("正在创建分析会话，请稍候");
         try {
           const workspace = a.workspace || join(root, "workspace");
           if (!a.workspace)
             mkdirSync(workspace, { recursive: true, mode: 0o700 });
-          const threadId = await prepareThread(
-            { ...a, workspace },
-            item.serial,
-          );
+          const threadId = await prepareThread(workspace, item.serial);
           await service.questions({
             action: "link",
             member: a.member,
             id: a.id,
             threadId,
           });
-          const state = await chat.start(
-            threadId,
-            a.prompt,
-            true,
-            () => linked(a.member, threadId),
-            (r) => validateResume(a, r),
-          );
           cached = undefined;
-          return { threadId, state };
+          linked(a.member, threadId);
+          try {
+            await queueAnalysis(threadId, text);
+          } catch {
+            return {
+              threadId,
+              message:
+                "已关联，但未确认消息入队。请打开原生会话核对，勿重复发送。",
+            };
+          }
+          linked(a.member, threadId);
+          try {
+            await launch(threadId, true);
+          } catch {
+            return {
+              threadId,
+              message: "消息已排队，请点击已关联会话在 Codex 中打开。",
+            };
+          }
+          return { threadId, message: "分析已排队，请在 Codex 会话中查看" };
         } finally {
-          creating.delete(a.id);
+          db.prepare("DELETE FROM operations WHERE key=? AND owner=?").run(
+            key,
+            owner,
+          );
         }
       }
       case "link":

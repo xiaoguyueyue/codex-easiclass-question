@@ -96,21 +96,13 @@ const { chromium } = require("playwright-core"),
           case "spawn":
             window.sent = p;
             item.threadIds = ["demo"];
-            data = {
-              threadId: "demo",
-              state: {
-                running: true,
-                messages: [{ role: "user", text: p.prompt }],
-                status: "分析中…",
-              },
-            };
+            data = { threadId: "demo", message: "分析已排队" };
             break;
-          case "conversation":
-          case "follow":
-            data = {
-              running: false,
-              messages: [{ role: "assistant", text: "分析完成" }],
-            };
+          case "analysisPreview":
+            data = { text: "示例说明 [已隐藏]" };
+            break;
+          case "navigate":
+            window.opened = p.id;
             break;
           case "list":
           case "sync":
@@ -120,21 +112,6 @@ const { chromium } = require("playwright-core"),
             data = {
               threads: [{ title: "已有会话", id: "chat-1" }],
               workspaces: [{ id: "/tmp", title: "测试工作区" }],
-              models: [
-                {
-                  id: "one",
-                  title: "GPT-6.2 Sol",
-                  isDefault: true,
-                  efforts: ["low"],
-                  effort: "low",
-                },
-                {
-                  id: "two",
-                  title: "GPT-6.3-Astra",
-                  efforts: ["medium", "high"],
-                  effort: "high",
-                },
-              ],
             };
             break;
           case "open":
@@ -256,7 +233,7 @@ const { chromium } = require("playwright-core"),
     );
     const started = Date.now();
     await el(".row time").click();
-    await el("#prompt").waitFor({ timeout: 800 });
+    await el("[data-action=analyze]").waitFor({ timeout: 800 });
     console.log(
       "cached detail visible in",
       Date.now() - started,
@@ -268,73 +245,43 @@ const { chromium } = require("playwright-core"),
     );
     await click("back");
     await click("open:t");
-    await el("#prompt").waitFor();
-    assert.equal(await el("#prompt").inputValue(), "分析 Q-18921 Q-18921");
+    await el("[data-action=analyze]").waitFor();
     assert.equal(await el("main [name=workspace]").inputValue(), "/tmp");
     await el("main .project-trigger").click();
     await el("main .project-query").fill("测试");
     await el("main [data-path]").first().click();
-    await el("[data-menu=models]").click();
-    await el("[data-model=two]").click();
-    await el("[data-effort=medium]").click();
-    await el("[data-menu=permissions]").click();
-    await el("[data-permission=danger-full-access]").click();
-    assert.equal(await el("[name=sandbox]").inputValue(), "read-only");
-    await page.keyboard.press("Escape");
-    await el("[data-menu=permissions]").click();
-    await el("[data-permission=danger-full-access]").click();
-    await el("[data-allow]").click();
+    assert.equal(await el("#prompt,#messages,#reply,.composer").count(), 0);
+    await click("previewAnalysis");
+    await el("#analysisPreview p").waitFor();
+    assert.match(await el("#analysisPreview p").textContent(), /已隐藏/);
     assert.equal(await page.evaluate(() => window.sent), undefined);
-    await el("#prompt").fill(
-      "简道云流水号：Q-18921\n请结合问题描述和附件，排查问题的实际原因，提供排查依据和解决建议。",
-    );
-    await page.mouse.move(5, 5);
-    await shot("composer", ".composer");
-    if (process.env.PREVIEWS) {
-      const region = await el(".composer").boundingBox();
-      await page.screenshot({
-        path: process.env.PREVIEWS + "/chat.png",
-        clip: {
-          x: region.x - 12,
-          y: region.y - 12,
-          width: region.width + 24,
-          height: region.height + 26,
-        },
-      });
-    }
-    await el("[data-menu=permissions]").click();
-    await shot("permission");
-    await page.keyboard.press("Escape");
-    await el("[data-menu=models]").click();
-    await shot("models");
-    await page.keyboard.press("Escape");
-    await el("[data-menu=add]").click();
-    await el(".flyout button").nth(1).click();
-    assert.match(await el(".preview-text").textContent(), /示例说明/);
-    await click("close");
+    await click("previewAnalysis");
+    await shot("native-launch");
     await click("analyze");
-    await el("#messages").waitFor();
+    await el("main [data-action='chat:demo']").first().waitFor();
     assert.equal(await el("dialog").isVisible(), false);
-    await el("article.assistant").waitFor();
-    await el("#reply").fill("继续");
-    await click("follow");
-    assert(await page.evaluate(() => window.actions.includes("follow")));
-    await click("return");
+    assert.equal(await el(".native-launch,#messages,#reply").count(), 0);
+    const sent = await page.evaluate(() => window.sent);
+    assert.deepEqual(sent, {
+      id: "t",
+      member: "self",
+      action: "spawn",
+      workspace: "/tmp",
+    });
+    await el("main [data-action='chat:demo']").first().click();
+    await page.waitForFunction(() => window.opened === "demo");
+    assert.equal(
+      await page.evaluate(
+        () => window.actions.filter((a) => a === "spawn").length,
+      ),
+      1,
+    );
+    assert.equal(
+      await page.evaluate(() => window.actions.includes("conversation")),
+      false,
+    );
     await el("#flow summary").click();
     await el("#steps").getByText("暂无流程动态").waitFor();
-    const sent = await page.evaluate(() => window.sent);
-    assert.match(sent.prompt, /示例说明/);
-    assert.match(sent.prompt, /上下文 Q-18921/);
-    assert.deepEqual(
-      [
-        sent.workspace,
-        sent.model,
-        sent.effort,
-        sent.sandbox,
-        sent.confirmFullAccess,
-      ],
-      ["/tmp", "two", "medium", "danger-full-access", true],
-    );
     await click("unlink:demo");
     await ok();
     await click("link");
@@ -441,18 +388,18 @@ const { chromium } = require("playwright-core"),
     assert(await el("dialog").isVisible());
     await click("close");
     await click("open:t");
-    await el("#prompt").waitFor();
-    await el("[data-menu=models]").click();
+    await el("[data-action=analyze]").waitFor();
     await shot("dark");
-    await page.keyboard.press("Escape");
     assert(
-      await el(".controls").evaluate((el) => el.scrollWidth <= el.clientWidth),
+      await el(".native-launch").evaluate(
+        (el) => el.scrollWidth <= el.clientWidth,
+      ),
     );
     await el("main [data-action=menu]").click();
     await el("aside.open").waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      "PASS frame: filters, searchable contacts by name/ID, select/drop/remove attachments, dark mode, custom model/permission menus, project alignment, cached open, lazy flow, direct chat, follow-up, link, unlink, save, double-confirm transfer, draft restore, narrow menu (mock RPC)",
+      "PASS frame: filters, searchable contacts by name/ID, select/drop/remove attachments, dark mode, project alignment, cached open, lazy flow, native launch, preview, reopen, link, unlink, save, double-confirm transfer, draft restore, narrow menu (mock RPC)",
     );
   } finally {
     await browser.close();

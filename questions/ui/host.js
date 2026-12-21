@@ -32,7 +32,7 @@ addEventListener("message", (e) => {
 });
 const ready = request("ui/initialize", {
   protocolVersion: "2026-01-26",
-  appInfo: { name: "codex-easiclass-question", version: "1.2.1" },
+  appInfo: { name: "codex-easiclass-question", version: "1.3.0" },
   appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
 }).then((r) => {
   parent.postMessage(
@@ -51,8 +51,6 @@ const writeActions = new Set([
   "identify",
   "savePreferences",
   "spawn",
-  "follow",
-  "interrupt",
   "navigate",
   "link",
   "unlink",
@@ -78,7 +76,7 @@ async function call(action, params = {}) {
       t.select();
       const ok = document.execCommand("copy");
       t.remove();
-      if (!ok) throw Error("请手动复制：" + params.text);
+      if (!ok) throw Error("复制失败，请选中文本手动复制");
     }
     return;
   }

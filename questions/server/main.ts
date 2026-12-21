@@ -79,8 +79,6 @@ const write = new Set([
   "identify",
   "savePreferences",
   "spawn",
-  "follow",
-  "interrupt",
   "navigate",
   "link",
   "unlink",
@@ -108,7 +106,7 @@ async function handle(method: string, p: any = {}) {
           icons,
           name: "codex-easiclass-question",
           title: "问题",
-          version: "1.2.1",
+          version: "1.3.0",
         },
       };
     case "ping":

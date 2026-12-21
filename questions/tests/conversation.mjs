@@ -5,14 +5,18 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { directory, prepareThread, validateResume } from "../server/codex.ts";
-import { conversations } from "../server/conversation.ts";
+import { withServer } from "../server/codex.ts";
+import { backend } from "../server/backend.ts";
+import { DatabaseSync } from "node:sqlite";
+import { createQuestionStore } from "../server/store/question-store.ts";
+import { config, ticket, target } from "./question-fixtures.ts";
+import { input } from "../shared/rpc.ts";
 const home = mkdtempSync(join(tmpdir(), "question-chat-"));
 process.env.HOME = process.env.CODEX_HOME = home;
 const project = join(home, "demo");
 mkdirSync(project);
 process.chdir(project);
-const controller = new AbortController();
+
 let requests = 0;
 const mock = createServer((req, res) => {
   req.resume();
@@ -43,7 +47,7 @@ const mock = createServer((req, res) => {
     content_index: 0,
     delta: "模拟分析结果",
   });
-  if (requests > 2) return;
+
   setTimeout(() => {
     item.content.push({
       type: "output_text",
@@ -59,7 +63,6 @@ const mock = createServer((req, res) => {
 });
 await new Promise((r) => mock.listen(0, "127.0.0.1", r));
 try {
-  const m = (await directory([])).models.at(-1);
   writeFileSync(
     join(home, "config.toml"),
     `model_provider="fixture"
@@ -71,59 +74,84 @@ wire_api="responses"
 trust_level="trusted"
 `,
   );
-  const options = {
-    workspace: project,
-    model: m.id,
-    sandbox: "read-only",
-    effort: m.efforts[0],
-  };
-  const threadId = await prepareThread(options, "demo");
-  const chat = conversations(controller.signal);
-  async function run(first, stop = false) {
-    const state = await chat.start(
-      threadId,
-      first ? "分析样例" : "继续",
-      first,
-      () => {},
-      first ? (r) => validateResume(options, r) : undefined,
-    );
-    const until = Date.now() + 20000;
-    let sawDelta = false;
-    while (state.running && Date.now() < until) {
-      await delay(20);
-      if (state.running && state.messages.at(-1)?.text === "模拟分析结果") {
-        sawDelta = true;
-        if (stop) {
-          await chat.interrupt(threadId);
-          break;
-        }
+
+  writeFileSync(join(home, "question.json"), JSON.stringify(config), {
+    mode: 0o600,
+  });
+  const launches = [];
+  const api = backend(home, home, async (id, wake = false) => {
+    launches.push({ id, wake });
+  });
+  const db = new DatabaseSync(join(home, "questions.db"));
+  const store = createQuestionStore(db);
+  store.initialize(target.member);
+  store.apply(
+    target.member,
+    [ticket({ description: "密码：example-hidden\n模拟工单" })],
+    new Map(),
+  );
+  db.close();
+  const run = (action, params) =>
+    api.run(input.parse({ action, ...target, ...params }));
+  const { text: prompt, fingerprint } = await run("analysisPreview");
+  assert(!prompt.includes("example-hidden"));
+  assert(prompt.includes("模拟工单"));
+  await assert.rejects(
+    run("spawn", { workspace: project, preview: "a".repeat(64) }),
+    /重新预览/,
+  );
+  const params = { workspace: project, preview: fingerprint };
+  const pending = run("spawn", params);
+  await assert.rejects(run("spawn", params), /正在创建/);
+  const { threadId } = await pending;
+  assert.deepEqual(launches, [{ id: threadId, wake: true }]);
+  assert((await run("list")).questions[0].threadIds.includes(threadId));
+  await withServer(async (send) => {
+    const queued = await send("thread/queue/list", { threadId });
+    assert.equal(queued.data.length, 1);
+    assert.equal(queued.data[0].input[0].text, prompt);
+    assert.equal(requests, 0);
+    const resumed = await send("thread/resume", { threadId });
+    assert.equal(resumed.sandbox.type, "readOnly");
+    assert.equal(resumed.approvalPolicy, "on-request");
+    const until = Date.now() + 15000;
+    while (Date.now() < until) {
+      const { thread } = await send("thread/read", {
+        threadId,
+        includeTurns: true,
+      });
+      if (thread.turns?.at(-1)?.status === "completed") {
+        assert(
+          thread.turns[0].items.some(
+            (i) => i.type === "agentMessage" && i.text === "模拟分析结果",
+          ),
+        );
+        break;
       }
+      await delay(80);
     }
-    for (let i = 0; i < 150 && state.running; i++) await delay(20);
-    console.log(
-      "turn",
-      requests,
-      "running",
-      state.running,
-      "issue",
-      state.issue,
-      "stream",
-      sawDelta,
+    assert(
+      Date.now() < until,
+      "expected completion after desktop-style resume",
     );
-    assert(!state.running);
-    assert.equal(state.issue, stop ? "已停止" : "");
-    assert(sawDelta);
-  }
-  await run(true);
-  await run(false);
-  const saved = await conversations(controller.signal).view(threadId);
-  assert.equal(saved.messages.filter((m) => m.role === "assistant").length, 2);
-  await run(false, true);
+    assert.equal(
+      (await send("thread/queue/list", { threadId })).data.length,
+      0,
+    );
+  });
+  await run("navigate", { id: threadId });
+  assert.deepEqual(launches[1], { id: threadId, wake: false });
+  api.close();
+  await withServer(async (send) => {
+    const result = await send("thread/resume", { threadId });
+    assert.equal(result.thread.turns.length, 1);
+    await delay(500);
+    assert.equal(requests, 1);
+  });
   console.log(
-    "PASS local server: first turn, streaming, follow-up, reopen, interrupt",
+    "PASS queue persisted across processes; resume consumed one message; local mock replied; reopen did not resend",
   );
 } finally {
-  controller.abort();
   mock.closeAllConnections();
   mock.close();
   process.chdir(tmpdir());
