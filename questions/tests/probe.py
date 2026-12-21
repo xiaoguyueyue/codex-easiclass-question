@@ -1,0 +1,37 @@
+"""Check a local marketplace package using the bundled Codex in an isolated home."""
+import json,os,pathlib,signal,subprocess,tempfile
+signal.alarm(45)
+root=pathlib.Path(__file__).resolve().parents[2]
+cli='/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex'
+with tempfile.TemporaryDirectory() as temp:
+    env=dict(PATH=os.environ['PATH'],HOME=temp,CODEX_HOME=temp,TMPDIR=temp)
+    for args in [['marketplace','add',str(root)],['add','codex-easiclass-question@codex-easiclass-question']]:
+        subprocess.run([cli,'plugin',*args],env=env,cwd=temp,check=True,stdout=subprocess.DEVNULL)
+    p=subprocess.Popen([cli,'app-server'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,env=env,cwd=temp)
+    def send(method,params,i=None):
+        msg=dict(method=method,params=params,jsonrpc='2.0')
+        if i is not None:msg['id']=i
+        p.stdin.write(json.dumps(msg)+'\n');p.stdin.flush()
+        if i is None:return
+        for line in p.stdout:
+            r=json.loads(line)
+            if r.get('id')==i:
+                if 'error' in r:raise Exception(r['error'])
+                return r['result']
+        raise Exception('No response')
+    try:
+        info=send('initialize',{'clientInfo':{'name':'questions_check','version':'1.0.0'},'capabilities':{'experimentalApi':True}},1)
+        send('initialized',{})
+        servers=send('mcpServerStatus/list',{},2)['data']
+        print('servers:',[(s['name'],list(s['tools'])) for s in servers if 'questions' in s['name']])
+        s=next(s for s in servers if 'open_questions' in s['tools'])
+        meta=s['tools']['open_questions']['_meta']
+        assert [e['type'] for e in meta['openai/ui']['entrypoints']]==['global','thread']
+        resource=send('mcpServer/resource/read',{'server':s['name'],'uri':meta['ui']['resourceUri']},3)
+        html=resource['contents'][0]['text']
+        assert '__VIEW_KEY__' not in html and '我的问题' in html
+        print('PASS: temporary install, Codex discovery, global & thread metadata, HTML read',len(html))
+    finally:
+        p.stdin.close()
+        try:p.wait(timeout=3)
+        except subprocess.TimeoutExpired:p.terminate()

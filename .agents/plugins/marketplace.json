@@ -1,0 +1,20 @@
+{
+  "name": "codex-easiclass-question",
+  "interface": {
+    "displayName": "Codex Easiclass Question"
+  },
+  "plugins": [
+    {
+      "name": "codex-easiclass-question",
+      "source": {
+        "source": "local",
+        "path": "./plugins/questions"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

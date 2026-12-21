@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+.ref/
+*.db*
+question.json
+.env*
+*.log
+*.toml
+*.pem
+verification.txt

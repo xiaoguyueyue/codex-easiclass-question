@@ -1,0 +1,51 @@
+{
+  "endpoint": "https://gateway.example.org/records",
+  "origin": "https://forms.example.org",
+  "uploadEndpoint": "https://gateway.example.org/upload",
+  "appId": "sample",
+  "formId": "questions",
+  "apiKey": "REPLACE_WITH_PRIVATE_KEY",
+  "operations": {
+    "create": "add",
+    "list": "list",
+    "fields": "fields",
+    "workflow": "workflow",
+    "update": "update",
+    "submit": "submit",
+    "transfer": "transfer",
+    "rollback": "rollback"
+  },
+  "fields": {
+    "serial": "serial",
+    "description": "details",
+    "assignee": "owner",
+    "priority": "level",
+    "module": "section",
+    "reporter": "author",
+    "assistant": "helper",
+    "images": "images",
+    "files": "files",
+    "type": "type",
+    "analysis": "analysis",
+    "solution": "solution",
+    "duration": "hours",
+    "cause": "cause",
+    "confirmer": "reviewer",
+    "status": "progress",
+    "evidence": "proof",
+    "notes": "notes",
+    "platform": "platform",
+    "channel": "channel",
+    "product": "product",
+    "category": "category",
+    "schoolCode": "schoolCode"
+  },
+  "types": [
+    "功能异常",
+    "操作咨询"
+  ],
+  "causes": [
+    "配置错误",
+    "程序缺陷"
+  ]
+}

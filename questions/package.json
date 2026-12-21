@@ -1,0 +1,22 @@
+{
+  "name": "codex-easiclass-question",
+  "private": true,
+  "version": "1.1.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.ts",
+    "test:ui": "node tests/ui.cjs"
+  },
+  "dependencies": {
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3",
+    "esbuild": "0.25.12",
+    "prettier": "^3.10.3",
+    "playwright-core": "^1.56.0"
+  }
+}
