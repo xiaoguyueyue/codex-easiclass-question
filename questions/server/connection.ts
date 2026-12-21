@@ -80,7 +80,7 @@ export async function withServer<T>(
     });
   try {
     await send("initialize", {
-      clientInfo: { name: "questions_inbox", version: "1.2.0" },
+      clientInfo: { name: "questions_inbox", version: "1.2.1" },
       capabilities: { experimentalApi: true },
     });
     write({ method: "initialized" });

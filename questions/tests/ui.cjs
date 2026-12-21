@@ -123,14 +123,14 @@ const { chromium } = require("playwright-core"),
               models: [
                 {
                   id: "one",
-                  title: "One",
+                  title: "GPT-6.2 Sol",
                   isDefault: true,
                   efforts: ["low"],
                   effort: "low",
                 },
                 {
                   id: "two",
-                  title: "Two",
+                  title: "GPT-6.3-Astra",
                   efforts: ["medium", "high"],
                   effort: "high",
                 },
@@ -151,7 +151,22 @@ const { chromium } = require("playwright-core"),
             data = { steps: [] };
             break;
           case "contacts":
-            data = { members: [] };
+            data = {
+              members: [
+                "陈晓",
+                "林杉",
+                "小予",
+                "李安",
+                "郭然",
+                "罗明",
+                "程夏",
+                "刘辰",
+                "陈阳",
+                "陈晨",
+                "方夏",
+                "李星",
+              ].map((name, i) => ({ name, member: "DEMO-" + (100 + i) })),
+            };
             break;
           case "linkable":
             data = { threadIds: ["chat-1"] };
@@ -194,6 +209,13 @@ const { chromium } = require("playwright-core"),
           .first()
           .click(),
       ok = () => el("dialog [data-submit]").click();
+    async function shot(name, selector) {
+      if (!process.env.PREVIEWS) return;
+      const target = selector ? el(selector) : page;
+      await target.screenshot({
+        path: process.env.PREVIEWS + "/" + name + ".png",
+      });
+    }
     await el(".onboard input").waitFor();
     assert.equal(await el(".onboard input").inputValue(), "");
     await el(".onboard input").fill("   ");
@@ -202,6 +224,11 @@ const { chromium } = require("playwright-core"),
     await el(".onboard input").fill("self");
     await el(".onboard input").press("Enter");
     await el(".row").first().waitFor();
+    await el("[data-field=priority]").click();
+    await el(".flyout button").last().click();
+    assert.equal(await el("#priority").inputValue(), "P1");
+    await el("[data-field=priority]").click();
+    await el(".flyout button").first().click();
     await click("preferences");
     assert.equal(await el("dialog [name=member]").inputValue(), "self");
     await el("dialog .project-trigger").click();
@@ -247,14 +274,44 @@ const { chromium } = require("playwright-core"),
     await el("main .project-trigger").click();
     await el("main .project-query").fill("测试");
     await el("main [data-path]").first().click();
-    await el("main [name=model]").selectOption("two");
-    await el("main [name=effort]").selectOption("medium");
-    await el("main [name=sandbox]").selectOption("danger-full-access");
-    if (process.env.COMPOSER_SCREENSHOT)
-      await page.screenshot({ path: process.env.COMPOSER_SCREENSHOT });
-    await click("analyze");
+    await el("[data-menu=models]").click();
+    await el("[data-model=two]").click();
+    await el("[data-effort=medium]").click();
+    await el("[data-menu=permissions]").click();
+    await el("[data-permission=danger-full-access]").click();
+    assert.equal(await el("[name=sandbox]").inputValue(), "read-only");
+    await page.keyboard.press("Escape");
+    await el("[data-menu=permissions]").click();
+    await el("[data-permission=danger-full-access]").click();
+    await el("[data-allow]").click();
     assert.equal(await page.evaluate(() => window.sent), undefined);
-    await el("main [name=confirmFullAccess]").check();
+    await el("#prompt").fill(
+      "简道云流水号：Q-18921\n请结合问题描述和附件，排查问题的实际原因，提供排查依据和解决建议。",
+    );
+    await page.mouse.move(5, 5);
+    await shot("composer", ".composer");
+    if (process.env.PREVIEWS) {
+      const region = await el(".composer").boundingBox();
+      await page.screenshot({
+        path: process.env.PREVIEWS + "/chat.png",
+        clip: {
+          x: region.x - 12,
+          y: region.y - 12,
+          width: region.width + 24,
+          height: region.height + 26,
+        },
+      });
+    }
+    await el("[data-menu=permissions]").click();
+    await shot("permission");
+    await page.keyboard.press("Escape");
+    await el("[data-menu=models]").click();
+    await shot("models");
+    await page.keyboard.press("Escape");
+    await el("[data-menu=add]").click();
+    await el(".flyout button").nth(1).click();
+    assert.match(await el(".preview-text").textContent(), /示例说明/);
+    await click("close");
     await click("analyze");
     await el("#messages").waitFor();
     assert.equal(await el("dialog").isVisible(), false);
@@ -281,7 +338,8 @@ const { chromium } = require("playwright-core"),
     await click("unlink:demo");
     await ok();
     await click("link");
-    await el("[name=threadId]").selectOption("chat-1");
+    await el("[data-field=threadId]").click();
+    await el(".flyout .choices button").first().click();
     await ok();
     await click("unlink:chat-1");
     await ok();
@@ -304,18 +362,97 @@ const { chromium } = require("playwright-core"),
     );
     await click("report");
     await el("[name=description]").fill("新的反馈");
+    const person = el("input[name=confirmerId]");
+    await el(".form-fields").evaluate((e) => {
+      e.scrollTop = e.scrollHeight;
+    });
+    await person.click();
+    await el(".flyout").waitFor();
+    assert.equal(
+      (await el(".flyout").boundingBox()).x,
+      (await person.boundingBox()).x,
+    );
+    assert.equal(
+      (await el(".flyout").boundingBox()).width,
+      (await person.boundingBox()).width,
+    );
+    await shot("member");
+    await person.fill("林");
+    await el(".flyout .choices button").first().click();
+    assert.equal(await person.inputValue(), "DEMO-101");
+    await el("input[name=assigneeId]").fill("DEMO-104");
+    await el(".flyout .choices button").first().click();
+    assert.equal(await el("input[name=assigneeId]").inputValue(), "DEMO-104");
+    const picker = page.waitForEvent("filechooser");
+    await el(".drop-zone").last().click();
+    await (
+      await picker
+    ).setFiles({
+      name: "示例.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("demo"),
+    });
+    await el(".file-row").first().waitFor();
+    await page.mouse.move(5, 5);
+    await el(".form-fields").evaluate((e) => {
+      e.scrollTop = e.scrollHeight;
+    });
+    await shot("feedback");
+    assert.equal(await el(".upload input:visible").count(), 0);
+    assert.equal(
+      (await el(".drop-zone").first().boundingBox()).y,
+      (await el(".drop-zone").last().boundingBox()).y,
+    );
+    await el(".drop-zone")
+      .first()
+      .evaluate((zone) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(["fixture"], "demo.png", { type: "image/png" }));
+        zone.dispatchEvent(
+          new DragEvent("drop", { bubbles: true, dataTransfer: dt }),
+        );
+      });
+    assert.equal(await el(".file-row").count(), 2);
+    await el(".file-row button").first().click();
+    await el(".file-row button").click();
+    assert.equal(await el(".file-row").count(), 0);
     await el('[data-action^="draft:"]').click();
     await click("drafts");
     await el('dialog [data-action^="report:"]').click();
     assert.equal(await el("[name=description]").inputValue(), "新的反馈");
+    assert.equal(await el("input[name=confirmerId]").inputValue(), "DEMO-101");
+    assert.equal(await el(".file-row").count(), 0);
     await click("close");
     await click("page:mine");
     await page.setViewportSize({ width: 385, height: 740 });
+    await el("main").evaluate((e) => {
+      e.ownerDocument.documentElement.style.colorScheme = "dark";
+    });
+    await click("report");
+    await el(".form-fields").evaluate((e) => {
+      e.scrollTop = e.scrollHeight;
+    });
+    await el("[name=confirmerId]").click();
+    await el(".flyout").waitFor();
+    const small = await el(".flyout").boundingBox();
+    assert(small.x + small.width < 385);
+    await shot("narrow");
+    await page.keyboard.press("Escape");
+    assert(await el("dialog").isVisible());
+    await click("close");
+    await click("open:t");
+    await el("#prompt").waitFor();
+    await el("[data-menu=models]").click();
+    await shot("dark");
+    await page.keyboard.press("Escape");
+    assert(
+      await el(".controls").evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
     await el("main [data-action=menu]").click();
     await el("aside.open").waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      "PASS frame: project alignment, cached open, lazy flow, direct chat, follow-up, link, unlink, save, double-confirm transfer, draft restore, narrow menu (mock RPC)",
+      "PASS frame: filters, searchable contacts by name/ID, select/drop/remove attachments, dark mode, custom model/permission menus, project alignment, cached open, lazy flow, direct chat, follow-up, link, unlink, save, double-confirm transfer, draft restore, narrow menu (mock RPC)",
     );
   } finally {
     await browser.close();
