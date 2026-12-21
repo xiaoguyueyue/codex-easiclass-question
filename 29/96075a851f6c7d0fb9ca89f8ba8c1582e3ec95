@@ -1,0 +1,31 @@
+README.md
+  92aabd74ead5e25a 9,11-19,23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.7",
+  "base_commit_sha": "2996075a851f6c7d0fb9ca89f8ba8c1582e3ec95",
+  "prompts": {
+    "92aabd74ead5e25a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2967b-abed-7ee2-93bd-b897d0f887e4",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "xiaobiaoxu <xiaobiaoxu@cvte.com>",
+      "messages": [],
+      "total_additions": 12,
+      "total_deletions": 6,
+      "accepted_lines": 11,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/32854fcc40634b0c5592e738fe927076df32613f912805b9ced1feb1d5df53ac",
+      "token_usage": {
+        "input_tokens": 557726,
+        "output_tokens": 76891,
+        "cache_read_tokens": 24497753,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
