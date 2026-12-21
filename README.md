@@ -6,15 +6,21 @@ macOS ChatGPT.app 内 Codex 的简道云工单插件。支持我的问题、处�
 
 适用于安装在 `/Applications/ChatGPT.app`、包含 Codex CLI 和 Node 的客户端。需要 Git 和支持 MCP Apps 的 Codex。仓库已经包含编译产物，无须 npm、源码编译或修改应用包。
 
-1. 从本仓库 **Code → HTTPS** 复制以 `.git` 结尾的克隆地址。
-2. 在 **Codex → 插件 → 添加 → 添加插件市场** 内，将地址粘贴到 **来源**。**Git 引用** 和 **稀疏路径** 均留空，使用默认分支。不要指定某次提交，否则不会跟踪新版。
-3. 添加后，搜索 **Codex Easiclass Question** 并安装。重新加载插件或重启客户端。侧栏入口由客户端控制，也可以在新会话中要求使用 `open_questions` 打开问题中心。
-4. 后续在插件页刷新市场，按客户端提示更新。不要将同名本地目录和 Git 市场同时注册。若从本地版迁移，先卸载本地插件、移除本地市场，再添加 Git 市场；请备份下述数据目录。
+复制以下地址作为插件市场的 **来源**：
 
-命令行等价操作（先设置 `GIT_URL` 为上述克隆地址）：
+```text
+https://github.com/xiaoguyueyue/codex-easiclass-question.git
+```
+
+1. 在 **Codex → 插件 → 添加 → 添加插件市场** 内，将地址粘贴到 **来源**。**Git 引用** 和 **稀疏路径** 均留空，使用默认分支。不要指定某次提交，否则不会跟踪新版。
+2. 添加后，搜索 **Codex Easiclass Question** 并安装。重新加载插件或重启客户端。侧栏入口由客户端控制，也可以在新会话中要求使用 `open_questions` 打开问题中心。
+3. 后续在插件页刷新市场，按客户端提示更新。不要将同名本地目录和 Git 市场同时注册。若从本地版迁移，先卸载本地插件、移除本地市场，再添加 Git 市场；请备份下述数据目录。
+
+命令行等价操作：
 
 ```sh
 C=/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
+GIT_URL=https://github.com/xiaoguyueyue/codex-easiclass-question.git
 "$C" plugin marketplace add "$GIT_URL"
 "$C" plugin add codex-easiclass-question@codex-easiclass-question
 # 检查更新并核对实际版本
