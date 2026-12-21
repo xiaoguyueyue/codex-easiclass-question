@@ -1,0 +1,75 @@
+questions/ui/style.css
+  92aabd74ead5e25a 431,533-540,543-560,562-589,592-690,693-719,725-729,731-732,735-740,742-746,748-818
+questions/tests/session.mjs
+  92aabd74ead5e25a 6-7,13-17
+README.md
+  92aabd74ead5e25a 16,48,50-54,65,70
+questions/ui/host.js
+  92aabd74ead5e25a 35,54-55
+questions/server/codex.ts
+  92aabd74ead5e25a 1-2,6,20-40,89,96,141-145,161,163-185,187,192
+questions/tests/access.test.ts
+  92aabd74ead5e25a 53-62
+questions/tests/check.sh
+  92aabd74ead5e25a 9,15
+questions/ui/app.js
+  92aabd74ead5e25a 6-13,98,117,142-144,190-199,201-287,310-313,317-322,325-330,334-337,368-371,373-378,380-385,393,405,444,450-451,457,464,466-471,486-503,506-511,514,516-532,534-574,576-577,579-595,597-619,722,773-774,777,809,811,858-859,862,902-903,908-921,927-931,938,959-1035,1037-1122,1136-1137,1139,1141,1143,1146-1148,1150-1151,1153-1161,1163,1185,1194-1195,1197-1198,1200-1206,1220-1224,1301-1321,1337,1348,1358-1364,1366
+questions/server/connection.ts
+  92aabd74ead5e25a 1-96
+questions/server/conversation.ts
+  92aabd74ead5e25a 1-216
+plugins/questions/server.mjs
+  92aabd74ead5e25a 12-275,367,374,416,439,543,558,563,21759-21771,21774,21793,21795-21813,21850,21854,21871,21876,21878,21880,21884,21890,21892-21893,21904,21907-21928,21930,21935,21972-21979,21997-22019,22043-22044,22046-22069,22114-22122,22124,22126,22138-22139,22179-22180,22203,22205-22206
+plugins/questions/assets/question.svg
+  92aabd74ead5e25a 1
+questions/tests/frame-live.mjs
+  92aabd74ead5e25a 5-6,11,15,18,21
+questions/tests/conversation.mjs
+  92aabd74ead5e25a 1-131
+plugins/questions/.codex-plugin/plugin.json
+  92aabd74ead5e25a 3,6-7,10-12
+questions/tests/probe.py
+  92aabd74ead5e25a 25-29
+questions/tests/ui.cjs
+  92aabd74ead5e25a 60,98-113,141,206-212,218-242,244,247-249,253-255,257-267,269-270,281-282,318
+questions/server/main.ts
+  92aabd74ead5e25a 12-22,24,26,38-39,82-83,108,110-111
+questions/package.json
+  92aabd74ead5e25a 4
+plugins/questions/inbox.html
+  92aabd74ead5e25a 431,533-540,543-560,562-589,592-690,693-719,725-729,731-732,735-750,752-755,757-818,1029,1048-1049,1096-1103,1188,1207,1232-1234,1280-1342,1344-1377,1400-1403,1407-1412,1415-1420,1424-1427,1458-1461,1463-1468,1470-1475,1483,1495,1534,1540-1541,1547,1554,1556-1561,1576-1593,1596-1601,1604-1625,1627-1656,1658-1664,1666-1667,1669-1709,1812,1863-1864,1867,1899,1901,1948-1949,1952,1992-1993,1998-2011,2017-2021,2028,2049-2125,2127-2212,2226-2227,2229,2231,2233,2236-2238,2240-2241,2243-2251,2253,2275,2284-2285,2287-2288,2290-2296,2310-2314,2391-2411,2427,2438,2448-2454,2456
+questions/server/backend.ts
+  92aabd74ead5e25a 1,20-21,61-69,95-117,146-147,149-159,161-162,164-172
+questions/shared/rpc.ts
+  92aabd74ead5e25a 38-50,53
+questions/tests/installed.py
+  92aabd74ead5e25a 2,4,6-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.7",
+  "base_commit_sha": "1032f3ffb5e66af65c6f0daaad2877df660e98c4",
+  "prompts": {
+    "92aabd74ead5e25a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2967b-abed-7ee2-93bd-b897d0f887e4",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "xiaobiaoxu <xiaobiaoxu@cvte.com>",
+      "messages": [],
+      "total_additions": 3993,
+      "total_deletions": 1904,
+      "accepted_lines": 2907,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/ce9f0399e3b67ebc0595e17cfbf30426a5ef9cbd89b77d0c74b1ed7f59999319",
+      "token_usage": {
+        "input_tokens": 630282,
+        "output_tokens": 101113,
+        "cache_read_tokens": 30622366,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
