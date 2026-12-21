@@ -1,0 +1,63 @@
+questions/ui/host.js
+  92aabd74ead5e25a 35
+questions/ui/controls.js
+  92aabd74ead5e25a 1-390
+questions/ui/composer.js
+  92aabd74ead5e25a 1-212
+questions/tests/frame-live.mjs
+  92aabd74ead5e25a 11
+questions/build.mjs
+  92aabd74ead5e25a 16-20
+questions/tests/check.sh
+  92aabd74ead5e25a 15
+questions/server/connection.ts
+  92aabd74ead5e25a 83
+questions/tests/installed.py
+  92aabd74ead5e25a 4
+questions/server/main.ts
+  92aabd74ead5e25a 111
+plugins/questions/inbox.html
+  92aabd74ead5e25a 320,727-889,892,894-898,904-1119,1121-1122,1124,1126-1131,1133-1205,1208-1261,1263-1304,1514,1581-1591,2003,2009,2037-2044,2162-2163,2165,2167,2179-2180,2191,2202,2206,2218-2219,2256,2267,2276,2278-2304,2317-2320,2340,2354-2357,2361,2365,2445,2458,2484,2560,2567,2570,2773,2874-3476
+questions/ui/app.js
+  92aabd74ead5e25a 6-16,428,434,462-469,587-588,590,592,604-605,616,627,631,643-644,681,692,701,703-729,742-745,765,779-782,786,790,870,883,909,985,992,995,1198
+questions/tests/ui.cjs
+  92aabd74ead5e25a 126,133,154-169,212-218,227-231,277-286,288-314,341-342,365-418,423-424,428-450,455
+README.md
+  92aabd74ead5e25a 51-52
+plugins/questions/server.mjs
+  92aabd74ead5e25a 84,22206
+plugins/questions/.codex-plugin/plugin.json
+  92aabd74ead5e25a 3
+questions/package.json
+  92aabd74ead5e25a 4
+questions/ui/style.css
+  92aabd74ead5e25a 320,727-889,892-895,897-898,904-1042,1044-1119,1121-1122,1124,1126-1131,1133-1205,1208-1304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.7",
+  "base_commit_sha": "146f44662beb083e907f583cc7eabd185189bd0b",
+  "prompts": {
+    "92aabd74ead5e25a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2967b-abed-7ee2-93bd-b897d0f887e4",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "xiaobiaoxu <xiaobiaoxu@cvte.com>",
+      "messages": [],
+      "total_additions": 3800,
+      "total_deletions": 1654,
+      "accepted_lines": 2697,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/ab75c8b2186dec173302011dc702cad431cd214af91748422ecaee2ce7c50af4",
+      "token_usage": {
+        "input_tokens": 681330,
+        "output_tokens": 118861,
+        "cache_read_tokens": 36231641,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
