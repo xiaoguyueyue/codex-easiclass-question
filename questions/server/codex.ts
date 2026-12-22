@@ -2,7 +2,6 @@ import { withServer, type Send } from "./connection.ts";
 export { withServer };
 import { basename } from "node:path";
 import { stat } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
 import { redact } from "./analysis.ts";
 
 import { promisify } from "node:util";
@@ -61,50 +60,6 @@ export async function checkWorkspace(path: string) {
   )
     throw Error("请选择本机已有的项目目录");
 }
-export async function prepareThread(workspace: string, serial: string) {
-  await checkWorkspace(workspace);
-  return withServer(async (send) => {
-    const projects = await catalog(send);
-    const project = projects.find((p) =>
-      p.roots.some((r) => r.path === workspace),
-    );
-    const r = await send("thread/start", {
-      cwd: workspace,
-      projectId: project?.id,
-      sandbox: "read-only",
-      approvalPolicy: "on-request",
-      historyMode: "paginated",
-    });
-    if (r.sandbox?.type !== "readOnly" || r.approvalPolicy !== "on-request")
-      throw Error("Codex 未采用只读设置，已停止创建分析");
-    const threadId: string = r.thread.id;
-    await send("thread/name/set", {
-      threadId,
-      name: redact(serial).slice(0, 80) + " 故障原因分析与排查建议",
-    });
-    await send("thread/settings/update", {
-      threadId,
-      approvalPolicy: "on-request",
-      sandboxPolicy: r.sandbox,
-    });
-    return threadId;
-  });
-}
-
-// Use a separate, detached client: resuming here would start processing the
-// queue in our short-lived process instead of the desktop that owns approvals.
-export async function queueAnalysis(threadId: string, text: string) {
-  await withServer(async (send) => {
-    const clientUserMessageId = randomUUID();
-    const result = await send("thread/queue/add", {
-      threadId,
-      clientUserMessageId,
-      input: [{ type: "text", text, text_elements: [] }],
-    });
-    if (result.queuedSubmission?.clientUserMessageId !== clientUserMessageId)
-      throw Error("未确认首条消息是否已排队");
-  });
-}
 export async function directory(threads?: Thread[]) {
   return withServer(async (send) => {
     const projects = await catalog(send);
@@ -128,20 +83,34 @@ export async function directory(threads?: Thread[]) {
     };
   });
 }
-export function nativeLinks(id: string, wake = false) {
+export function nativeThread(id: string) {
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
     throw Error("会话 ID 无效");
-  const root = "codex://threads/";
-  return wake ? [root + "wake/" + id, root + id] : [root + id];
+  return "codex://threads/" + id;
 }
-export async function openCodex(id: string, wake = false) {
-  await promisify(execFile)("/usr/bin/open", [
-    "-a",
-    "/Applications/ChatGPT.app",
-    ...nativeLinks(id, wake),
-  ]);
+// The new-thread route selects a project and fills the composer. Never enqueue
+// a turn or create a placeholder thread: the user may edit or discard the draft.
+export async function nativeDraft(workspace: string, text: string) {
+  const url = new URL("codex://threads/new");
+  if (workspace) {
+    await checkWorkspace(workspace);
+    url.searchParams.set("path", workspace);
+  }
+  url.searchParams.set("prompt", text);
+  return url.href;
 }
-// Empty named threads do not appear in the normal history until their first turn.
+export async function openCodex(url: string) {
+  try {
+    await promisify(execFile)("/usr/bin/open", [
+      "-a",
+      "/Applications/ChatGPT.app",
+      url,
+    ]);
+  } catch {
+    // execFile errors include command arguments, which may contain private text.
+    throw Error("未能打开 Codex，请确认客户端已安装或手动复制预览内容");
+  }
+}
 export function readThread(threadId: string): Promise<Thread> {
   return withServer(
     async (send) =>

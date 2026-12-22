@@ -19,7 +19,7 @@ export const preferences = z.object({
   firstMessage: z.string().trim().min(1).max(QUESTION_PROMPT_LIMIT),
 });
 const extra = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("directory") }),
+  z.object({ action: z.literal("directory"), refresh: z.boolean().optional() }),
   z.object({ action: z.literal("preferences") }),
   z.object({
     action: z.literal("savePreferences"),
@@ -38,7 +38,7 @@ const extra = z.discriminatedUnion("action", [
   questionChatTarget.extend({ action: z.literal("analysisPreview") }),
   questionChatTarget
     .extend({
-      action: z.literal("spawn"),
+      action: z.literal("prefill"),
       workspace: path,
       preview: z.string().length(64).optional(),
     })

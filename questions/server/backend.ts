@@ -17,19 +17,16 @@ import {
   listThreads,
   readThread,
   checkWorkspace,
-  prepareThread,
-  queueAnalysis,
+  nativeDraft,
+  nativeThread,
   directory,
   openCodex,
 } from "./codex.ts";
-export function backend(
-  root = join(
-    process.env.CODEX_HOME || join(homedir(), ".codex"),
-    "plugins/data/codex-easiclass-question",
-  ),
-  config = root,
-  launch = openCodex,
-) {
+export const dataRoot = join(
+  process.env.CODEX_HOME || join(homedir(), ".codex"),
+  "plugins/data/codex-easiclass-question",
+);
+export function backend(root = dataRoot, config = root, launch = openCodex) {
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const path = join(root, "questions.db");
   const db = new DatabaseSync(path);
@@ -97,6 +94,7 @@ export function backend(
         return { message: "已保存会话设置" };
       }
       case "directory":
+        if (a.refresh) cached = undefined;
         if (!cached || Date.now() >= expires) {
           expires = Date.now() + 60000;
           cached = directory().catch((e) => {
@@ -110,7 +108,7 @@ export function backend(
         if ((await readThread(a.id)).id !== a.id)
           throw Error("当前账号中未找到此会话");
         linked(a.member, a.id);
-        await launch(a.id);
+        await launch(nativeThread(a.id));
         return { ok: true };
       case "index":
         return service.index();
@@ -130,62 +128,17 @@ export function backend(
             "INSERT OR REPLACE INTO feedback_drafts VALUES (?,?,?)",
           ).run(a.member, a.key, a.value);
         return { message: "草稿已更新" };
-      case "spawn": {
+      case "prefill": {
         const { item } = store.read(a);
         const text = analysisText(item, settings());
         if (a.preview && a.preview !== fingerprint(text))
           throw Error("工单或设置已更改，请重新预览后开始分析");
         if (text.length > 16000)
-          throw Error("分析内容超过 16000 字，请预览并手动精简后发送");
-        const key = JSON.stringify(["analysis", a.member, a.id]),
-          owner = randomUUID(),
-          now = Date.now();
-        if (
-          !db
-            .prepare(
-              "INSERT INTO operations VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE operations.expires < ?",
-            )
-            .run(key, owner, now + 180000, now).changes
-        )
-          throw Error("正在创建分析会话，请稍候");
-        try {
-          const workspace = a.workspace || join(root, "workspace");
-          if (!a.workspace)
-            mkdirSync(workspace, { recursive: true, mode: 0o700 });
-          const threadId = await prepareThread(workspace, item.serial);
-          await service.questions({
-            action: "link",
-            member: a.member,
-            id: a.id,
-            threadId,
-          });
-          cached = undefined;
-          linked(a.member, threadId);
-          try {
-            await queueAnalysis(threadId, text);
-          } catch {
-            return {
-              threadId,
-              message:
-                "已关联，但未确认消息入队。请打开原生会话核对，勿重复发送。",
-            };
-          }
-          linked(a.member, threadId);
-          try {
-            await launch(threadId, true);
-          } catch {
-            return {
-              threadId,
-              message: "消息已排队，请点击已关联会话在 Codex 中打开。",
-            };
-          }
-          return { threadId, message: "分析已排队，请在 Codex 会话中查看" };
-        } finally {
-          db.prepare("DELETE FROM operations WHERE key=? AND owner=?").run(
-            key,
-            owner,
-          );
-        }
+          throw Error("分析内容超过 16000 字，请复制预览并手动精简");
+        const url = await nativeDraft(a.workspace, text);
+        store.assertMember(a.member);
+        await launch(url);
+        return { message: "已请求打开 Codex 草稿，尚未发送" };
       }
       case "link":
         if (!(await listThreads([a.threadId])).length)

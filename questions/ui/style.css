@@ -73,6 +73,7 @@ summary::-webkit-details-marker {
 }
 summary:before {
   content: "";
+  flex: none;
   width: 5px;
   height: 5px;
   border: solid currentColor;
@@ -1084,4 +1085,87 @@ dialog footer .save-draft {
   .form-fields .upload:first-of-type:has(~ .upload) {
     grid-column: 1/-1;
   }
+}
+.photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.thumbnail {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 0;
+  aspect-ratio: 4/3;
+  justify-content: center;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.thumbnail:hover {
+  border-color: var(--muted);
+}
+.thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+.thumbnail.unavailable {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.lightbox {
+  outline: none;
+  width: min(94vw, 1280px);
+  max-width: 96vw;
+  height: 88dvh;
+  overflow: hidden;
+}
+.lightbox::backdrop {
+  background: #0009;
+}
+.lightbox .flex {
+  padding: 8px 12px 8px 18px;
+  height: 52px;
+}
+.lightbox small,
+.lightbox button {
+  flex: none;
+  white-space: nowrap;
+}
+.stage {
+  display: flex;
+  overflow: auto;
+  background: var(--panel);
+  height: calc(100% - 52px);
+}
+.stage img {
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  cursor: zoom-in;
+}
+.stage.zoom img {
+  max-width: none;
+  max-height: none;
+  flex: none;
+  cursor: zoom-out;
+}
+.lightbox :is(.prev, .next) {
+  position: absolute;
+  top: 50%;
+  background: var(--bg);
+  box-shadow: 0 1px 6px #0002;
+  border-radius: 50%;
+  padding: 9px;
+}
+.lightbox .prev {
+  left: 12px;
+}
+.lightbox .next {
+  right: 12px;
+}
+.lightbox .next svg {
+  transform: rotate(180deg);
 }

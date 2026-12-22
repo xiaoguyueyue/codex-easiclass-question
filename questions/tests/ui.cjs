@@ -22,6 +22,16 @@ const { chromium } = require("playwright-core"),
     );
     await page.goto("https://test.invalid/");
     await page.setContent(
+      '<body style="background:#eef6ff;font:36px sans-serif;padding:80px"><h1>示例截图</h1><div>通知中心 · 全部已读</div></body>',
+    );
+    const png = await page.screenshot();
+    await page.route("https://forms.example.org/**", (r) => {
+      assert(!r.request().headers().referer);
+      return r.request().url().endsWith("broken.png")
+        ? r.fulfill({ status: 404 })
+        : r.fulfill({ contentType: "image/png", body: png });
+    });
+    await page.setContent(
       '<iframe style="width:100%;height:690px" sandbox="allow-scripts"></iframe>',
     );
     await page.evaluate((html) => {
@@ -29,7 +39,7 @@ const { chromium } = require("playwright-core"),
       const item = {
         id: "t",
         serial: "Q-18921",
-        title: "通知已读后未刷新",
+        title: "通知已读后未刷新，重新进入通知中心后仍然显示未读标记",
         description: "示例说明",
         module: "通知",
         reporter: "小明",
@@ -38,8 +48,18 @@ const { chromium } = require("playwright-core"),
         unread: true,
         threadIds: [],
         updatedAt: Date.now(),
-        attachments: [],
-        evidence: [],
+        url: "https://forms.example.org/demo",
+        attachments: [
+          {
+            name: "通知截图.png",
+            url: "https://forms.example.org/a.png?key=test&v=1",
+          },
+          { name: "文档.pdf", url: "https://forms.example.org/demo.pdf" },
+          { name: "已过期.png", url: "https://forms.example.org/broken.png" },
+        ],
+        evidence: [
+          { name: "image.jpg", url: "https://forms.example.org/b.jpg" },
+        ],
         flowState: 0,
       };
       const board = {
@@ -93,10 +113,9 @@ const { chromium } = require("playwright-core"),
           case "savePreferences":
             prefs = p.settings;
             break;
-          case "spawn":
+          case "prefill":
             window.sent = p;
-            item.threadIds = ["demo"];
-            data = { threadId: "demo", message: "分析已排队" };
+            data = { message: "尚未发送" };
             break;
           case "analysisPreview":
             data = { text: "示例说明 [已隐藏]" };
@@ -251,6 +270,33 @@ const { chromium } = require("playwright-core"),
     await el("main .project-query").fill("测试");
     await el("main [data-path]").first().click();
     assert.equal(await el("#prompt,#messages,#reply,.composer").count(), 0);
+    await el(".thumbnail.unavailable").waitFor();
+    assert.equal(await el("[data-photo]").count(), 2);
+    assert.equal(await el("[data-action='file:1']").innerText(), "文档.pdf");
+    await el("[data-photo]").first().click();
+    await el(".lightbox[open] img").waitFor();
+    await el(".lightbox img").click();
+    await el(".stage.zoom").waitFor();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await el(".lightbox img").getAttribute("alt"), "image.jpg");
+    await shot("gallery");
+    await page.keyboard.press("Escape");
+    await el(".lightbox").waitFor({ state: "detached" });
+    const arrow = await el("aside details summary").evaluateAll((nodes) =>
+      nodes.map((n) => {
+        const css = getComputedStyle(n, "::before");
+        return [css.width, css.height, css.flexShrink];
+      }),
+    );
+    assert.deepEqual(arrow, [
+      ["5px", "5px", "0"],
+      ["5px", "5px", "0"],
+      ["5px", "5px", "0"],
+    ]);
+    assert.equal(
+      (await el("aside [data-action='new:t']").innerText()).trim(),
+      "开始分析",
+    );
     await click("previewAnalysis");
     await el("#analysisPreview p").waitFor();
     assert.match(await el("#analysisPreview p").textContent(), /已隐藏/);
@@ -258,36 +304,30 @@ const { chromium } = require("playwright-core"),
     await click("previewAnalysis");
     await shot("native-launch");
     await click("analyze");
-    await el("main [data-action='chat:demo']").first().waitFor();
+    await page.waitForFunction(() => !!window.sent);
     assert.equal(await el("dialog").isVisible(), false);
-    assert.equal(await el(".native-launch,#messages,#reply").count(), 0);
+    assert.equal(await el("[data-action=analyze]").innerText(), "开始分析");
+    assert.equal(await el("[data-action^='chat:']").count(), 0);
     const sent = await page.evaluate(() => window.sent);
     assert.deepEqual(sent, {
       id: "t",
       member: "self",
-      action: "spawn",
+      action: "prefill",
       workspace: "/tmp",
     });
-    await el("main [data-action='chat:demo']").first().click();
-    await page.waitForFunction(() => window.opened === "demo");
     assert.equal(
-      await page.evaluate(
-        () => window.actions.filter((a) => a === "spawn").length,
-      ),
-      1,
-    );
-    assert.equal(
-      await page.evaluate(() => window.actions.includes("conversation")),
+      await page.evaluate(() => window.actions.includes("spawn")),
       false,
     );
     await el("#flow summary").click();
     await el("#steps").getByText("暂无流程动态").waitFor();
-    await click("unlink:demo");
-    await ok();
+
     await click("link");
     await el("[data-field=threadId]").click();
     await el(".flyout .choices button").first().click();
     await ok();
+    await el("main [data-action='chat:chat-1']").first().click();
+    await page.waitForFunction(() => window.opened === "chat-1");
     await click("unlink:chat-1");
     await ok();
     await click("submit");
@@ -399,7 +439,7 @@ const { chromium } = require("playwright-core"),
     await el("aside.open").waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      "PASS frame: filters, searchable contacts by name/ID, select/drop/remove attachments, dark mode, project alignment, cached open, lazy flow, native launch, preview, reopen, link, unlink, save, double-confirm transfer, draft restore, narrow menu (mock RPC)",
+      "PASS frame: filters, searchable contacts by name/ID, select/drop/remove attachments, dark mode, project alignment, cached open, lazy flow, gallery, zoom, image fallback, native prefill, preview, reopen, link, unlink, save, double-confirm transfer, draft restore, narrow menu (mock RPC)",
     );
   } finally {
     await browser.close();

@@ -7,6 +7,10 @@ with tempfile.TemporaryDirectory() as temp:
     env=dict(PATH=os.environ['PATH'],HOME=temp,CODEX_HOME=temp,TMPDIR=temp)
     for args in [['marketplace','add',str(root)],['add','codex-easiclass-question@codex-easiclass-question']]:
         subprocess.run([cli,'plugin',*args],env=env,cwd=temp,check=True,stdout=subprocess.DEVNULL)
+    config=pathlib.Path(temp)/'plugins/data/codex-easiclass-question/question.json'
+    config.parent.mkdir(parents=True,exist_ok=True)
+    config.write_bytes((root/'question.example.json').read_bytes())
+    config.chmod(0o600)
     p=subprocess.Popen([cli,'app-server'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,env=env,cwd=temp)
     def send(method,params,i=None):
         msg=dict(method=method,params=params,jsonrpc='2.0')
@@ -33,6 +37,9 @@ with tempfile.TemporaryDirectory() as temp:
         meta=s['tools']['open_questions']['_meta']
         assert [e['type'] for e in meta['openai/ui']['entrypoints']]==['global','thread']
         resource=send('mcpServer/resource/read',{'server':s['name'],'uri':meta['ui']['resourceUri']},3)
+        csp=resource['contents'][0]['_meta']['ui']['csp']
+        assert csp['resourceDomains']==['https://forms.example.org']
+        print('PASS attachment resource policy scoped to configured origin')
         html=resource['contents'][0]['text']
         assert '__VIEW_KEY__' not in html and '我的问题' in html
         print('PASS: temporary install, Codex discovery, global & thread metadata, HTML read',len(html))

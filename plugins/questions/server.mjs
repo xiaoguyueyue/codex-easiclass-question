@@ -6,7 +6,7 @@ var __export = (target2, all) => {
 
 // server/main.ts
 import { createInterface as createInterface2 } from "node:readline";
-import { randomUUID as randomUUID4 } from "node:crypto";
+import { randomUUID as randomUUID3 } from "node:crypto";
 import { readFileSync as readFileSync2 } from "node:fs";
 
 // shared/domain/questions.ts
@@ -21508,7 +21508,7 @@ var preferences = external_exports.object({
   firstMessage: external_exports.string().trim().min(1).max(QUESTION_PROMPT_LIMIT)
 });
 var extra = external_exports.discriminatedUnion("action", [
-  external_exports.object({ action: external_exports.literal("directory") }),
+  external_exports.object({ action: external_exports.literal("directory"), refresh: external_exports.boolean().optional() }),
   external_exports.object({ action: external_exports.literal("preferences") }),
   external_exports.object({
     action: external_exports.literal("savePreferences"),
@@ -21526,7 +21526,7 @@ var extra = external_exports.discriminatedUnion("action", [
   }),
   questionChatTarget.extend({ action: external_exports.literal("analysisPreview") }),
   questionChatTarget.extend({
-    action: external_exports.literal("spawn"),
+    action: external_exports.literal("prefill"),
     workspace: path,
     preview: external_exports.string().length(64).optional()
   }).strict()
@@ -21534,7 +21534,7 @@ var extra = external_exports.discriminatedUnion("action", [
 var input2 = external_exports.union([extra, questionsProcedure.input]);
 
 // server/backend.ts
-import { createHash as createHash2, randomUUID as randomUUID3 } from "node:crypto";
+import { createHash as createHash2, randomUUID as randomUUID2 } from "node:crypto";
 
 // server/connection.ts
 import { spawn } from "node:child_process";
@@ -21602,7 +21602,7 @@ async function withServer(fn) {
   });
   try {
     await send("initialize", {
-      clientInfo: { name: "questions_inbox", version: "1.3.0" },
+      clientInfo: { name: "questions_inbox", version: "1.4.0" },
       capabilities: { experimentalApi: true }
     });
     write2({ method: "initialized" });
@@ -21619,7 +21619,6 @@ async function withServer(fn) {
 // server/codex.ts
 import { basename } from "node:path";
 import { stat } from "node:fs/promises";
-import { randomUUID as randomUUID2 } from "node:crypto";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 async function listThreads(ids) {
@@ -21662,47 +21661,6 @@ async function checkWorkspace(path2) {
   if (!path2.startsWith("/") || !(await stat(path2).catch(() => null))?.isDirectory())
     throw Error("\u8BF7\u9009\u62E9\u672C\u673A\u5DF2\u6709\u7684\u9879\u76EE\u76EE\u5F55");
 }
-async function prepareThread(workspace, serial) {
-  await checkWorkspace(workspace);
-  return withServer(async (send) => {
-    const projects = await catalog(send);
-    const project = projects.find(
-      (p) => p.roots.some((r2) => r2.path === workspace)
-    );
-    const r = await send("thread/start", {
-      cwd: workspace,
-      projectId: project?.id,
-      sandbox: "read-only",
-      approvalPolicy: "on-request",
-      historyMode: "paginated"
-    });
-    if (r.sandbox?.type !== "readOnly" || r.approvalPolicy !== "on-request")
-      throw Error("Codex \u672A\u91C7\u7528\u53EA\u8BFB\u8BBE\u7F6E\uFF0C\u5DF2\u505C\u6B62\u521B\u5EFA\u5206\u6790");
-    const threadId2 = r.thread.id;
-    await send("thread/name/set", {
-      threadId: threadId2,
-      name: redact(serial).slice(0, 80) + " \u6545\u969C\u539F\u56E0\u5206\u6790\u4E0E\u6392\u67E5\u5EFA\u8BAE"
-    });
-    await send("thread/settings/update", {
-      threadId: threadId2,
-      approvalPolicy: "on-request",
-      sandboxPolicy: r.sandbox
-    });
-    return threadId2;
-  });
-}
-async function queueAnalysis(threadId2, text2) {
-  await withServer(async (send) => {
-    const clientUserMessageId = randomUUID2();
-    const result = await send("thread/queue/add", {
-      threadId: threadId2,
-      clientUserMessageId,
-      input: [{ type: "text", text: text2, text_elements: [] }]
-    });
-    if (result.queuedSubmission?.clientUserMessageId !== clientUserMessageId)
-      throw Error("\u672A\u786E\u8BA4\u9996\u6761\u6D88\u606F\u662F\u5426\u5DF2\u6392\u961F");
-  });
-}
 async function directory(threads) {
   return withServer(async (send) => {
     const projects = await catalog(send);
@@ -21726,18 +21684,30 @@ async function directory(threads) {
     };
   });
 }
-function nativeLinks(id2, wake = false) {
+function nativeThread(id2) {
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id2))
     throw Error("\u4F1A\u8BDD ID \u65E0\u6548");
-  const root = "codex://threads/";
-  return wake ? [root + "wake/" + id2, root + id2] : [root + id2];
+  return "codex://threads/" + id2;
 }
-async function openCodex(id2, wake = false) {
-  await promisify(execFile)("/usr/bin/open", [
-    "-a",
-    "/Applications/ChatGPT.app",
-    ...nativeLinks(id2, wake)
-  ]);
+async function nativeDraft(workspace, text2) {
+  const url2 = new URL("codex://threads/new");
+  if (workspace) {
+    await checkWorkspace(workspace);
+    url2.searchParams.set("path", workspace);
+  }
+  url2.searchParams.set("prompt", text2);
+  return url2.href;
+}
+async function openCodex(url2) {
+  try {
+    await promisify(execFile)("/usr/bin/open", [
+      "-a",
+      "/Applications/ChatGPT.app",
+      url2
+    ]);
+  } catch {
+    throw Error("\u672A\u80FD\u6253\u5F00 Codex\uFF0C\u8BF7\u786E\u8BA4\u5BA2\u6237\u7AEF\u5DF2\u5B89\u88C5\u6216\u624B\u52A8\u590D\u5236\u9884\u89C8\u5185\u5BB9");
+  }
 }
 function readThread(threadId2) {
   return withServer(
@@ -21746,10 +21716,11 @@ function readThread(threadId2) {
 }
 
 // server/backend.ts
-function backend(root = join2(
+var dataRoot = join2(
   process.env.CODEX_HOME || join2(homedir(), ".codex"),
   "plugins/data/codex-easiclass-question"
-), config2 = root, launch = openCodex) {
+);
+function backend(root = dataRoot, config2 = root, launch = openCodex) {
   mkdirSync(root, { recursive: true, mode: 448 });
   const path2 = join2(root, "questions.db");
   const db = new DatabaseSync(path2);
@@ -21803,6 +21774,7 @@ function backend(root = join2(
         return { message: "\u5DF2\u4FDD\u5B58\u4F1A\u8BDD\u8BBE\u7F6E" };
       }
       case "directory":
+        if (a.refresh) cached2 = void 0;
         if (!cached2 || Date.now() >= expires) {
           expires = Date.now() + 6e4;
           cached2 = directory().catch((e) => {
@@ -21816,7 +21788,7 @@ function backend(root = join2(
         if ((await readThread(a.id)).id !== a.id)
           throw Error("\u5F53\u524D\u8D26\u53F7\u4E2D\u672A\u627E\u5230\u6B64\u4F1A\u8BDD");
         linked(a.member, a.id);
-        await launch(a.id);
+        await launch(nativeThread(a.id));
         return { ok: true };
       case "index":
         return service.index();
@@ -21834,55 +21806,17 @@ function backend(root = join2(
             "INSERT OR REPLACE INTO feedback_drafts VALUES (?,?,?)"
           ).run(a.member, a.key, a.value);
         return { message: "\u8349\u7A3F\u5DF2\u66F4\u65B0" };
-      case "spawn": {
+      case "prefill": {
         const { item } = store.read(a);
         const text2 = analysisText(item, settings());
         if (a.preview && a.preview !== fingerprint(text2))
           throw Error("\u5DE5\u5355\u6216\u8BBE\u7F6E\u5DF2\u66F4\u6539\uFF0C\u8BF7\u91CD\u65B0\u9884\u89C8\u540E\u5F00\u59CB\u5206\u6790");
         if (text2.length > 16e3)
-          throw Error("\u5206\u6790\u5185\u5BB9\u8D85\u8FC7 16000 \u5B57\uFF0C\u8BF7\u9884\u89C8\u5E76\u624B\u52A8\u7CBE\u7B80\u540E\u53D1\u9001");
-        const key2 = JSON.stringify(["analysis", a.member, a.id]), owner = randomUUID3(), now = Date.now();
-        if (!db.prepare(
-          "INSERT INTO operations VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE operations.expires < ?"
-        ).run(key2, owner, now + 18e4, now).changes)
-          throw Error("\u6B63\u5728\u521B\u5EFA\u5206\u6790\u4F1A\u8BDD\uFF0C\u8BF7\u7A0D\u5019");
-        try {
-          const workspace = a.workspace || join2(root, "workspace");
-          if (!a.workspace)
-            mkdirSync(workspace, { recursive: true, mode: 448 });
-          const threadId2 = await prepareThread(workspace, item.serial);
-          await service.questions({
-            action: "link",
-            member: a.member,
-            id: a.id,
-            threadId: threadId2
-          });
-          cached2 = void 0;
-          linked(a.member, threadId2);
-          try {
-            await queueAnalysis(threadId2, text2);
-          } catch {
-            return {
-              threadId: threadId2,
-              message: "\u5DF2\u5173\u8054\uFF0C\u4F46\u672A\u786E\u8BA4\u6D88\u606F\u5165\u961F\u3002\u8BF7\u6253\u5F00\u539F\u751F\u4F1A\u8BDD\u6838\u5BF9\uFF0C\u52FF\u91CD\u590D\u53D1\u9001\u3002"
-            };
-          }
-          linked(a.member, threadId2);
-          try {
-            await launch(threadId2, true);
-          } catch {
-            return {
-              threadId: threadId2,
-              message: "\u6D88\u606F\u5DF2\u6392\u961F\uFF0C\u8BF7\u70B9\u51FB\u5DF2\u5173\u8054\u4F1A\u8BDD\u5728 Codex \u4E2D\u6253\u5F00\u3002"
-            };
-          }
-          return { threadId: threadId2, message: "\u5206\u6790\u5DF2\u6392\u961F\uFF0C\u8BF7\u5728 Codex \u4F1A\u8BDD\u4E2D\u67E5\u770B" };
-        } finally {
-          db.prepare("DELETE FROM operations WHERE key=? AND owner=?").run(
-            key2,
-            owner
-          );
-        }
+          throw Error("\u5206\u6790\u5185\u5BB9\u8D85\u8FC7 16000 \u5B57\uFF0C\u8BF7\u590D\u5236\u9884\u89C8\u5E76\u624B\u52A8\u7CBE\u7B80");
+        const url2 = await nativeDraft(a.workspace, text2);
+        store.assertMember(a.member);
+        await launch(url2);
+        return { message: "\u5DF2\u8BF7\u6C42\u6253\u5F00 Codex \u8349\u7A3F\uFF0C\u5C1A\u672A\u53D1\u9001" };
       }
       case "link":
         if (!(await listThreads([a.threadId])).length)
@@ -21893,7 +21827,7 @@ function backend(root = join2(
         a.member,
         a.action === "createFeedback" ? "feedback:" + a.draftId : a.id
       ]);
-      const owner = randomUUID3(), now = Date.now();
+      const owner = randomUUID2(), now = Date.now();
       const lease = db.prepare(
         "INSERT INTO operations VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE operations.expires < ?"
       ).run(key2, owner, now + 6e5, now);
@@ -21921,7 +21855,7 @@ function backend(root = join2(
 }
 
 // server/main.ts
-var key = randomUUID4();
+var key = randomUUID3();
 var html = readFileSync2(
   new URL("./inbox.html", import.meta.url),
   "utf8"
@@ -21935,7 +21869,23 @@ var icons = [
     sizes: ["any"]
   }
 ];
+function mediaOrigins() {
+  try {
+    const config2 = readQuestionConfig(dataRoot);
+    return config2 ? [new URL(config2.origin).origin] : [];
+  } catch {
+    return [];
+  }
+}
+var resourceDomains = mediaOrigins();
 var resource = {
+  _meta: {
+    ui: { csp: { resourceDomains } },
+    "openai/widgetCSP": {
+      resource_domains: resourceDomains,
+      connect_domains: []
+    }
+  },
   icons,
   uri: "ui://questions/inbox-v1.html",
   name: "\u95EE\u9898",
@@ -21990,7 +21940,7 @@ var write = /* @__PURE__ */ new Set([
   "createFeedback",
   "identify",
   "savePreferences",
-  "spawn",
+  "prefill",
   "navigate",
   "link",
   "unlink",
@@ -22016,7 +21966,7 @@ async function handle(method, p = {}) {
           icons,
           name: "codex-easiclass-question",
           title: "\u95EE\u9898",
-          version: "1.3.0"
+          version: "1.4.0"
         }
       };
     case "ping":

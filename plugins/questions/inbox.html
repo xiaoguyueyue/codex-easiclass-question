@@ -73,6 +73,7 @@ summary::-webkit-details-marker {
 }
 summary:before {
   content: "";
+  flex: none;
   width: 5px;
   height: 5px;
   border: solid currentColor;
@@ -1085,6 +1086,89 @@ dialog footer .save-draft {
     grid-column: 1/-1;
   }
 }
+.photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.thumbnail {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 0;
+  aspect-ratio: 4/3;
+  justify-content: center;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.thumbnail:hover {
+  border-color: var(--muted);
+}
+.thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+.thumbnail.unavailable {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.lightbox {
+  outline: none;
+  width: min(94vw, 1280px);
+  max-width: 96vw;
+  height: 88dvh;
+  overflow: hidden;
+}
+.lightbox::backdrop {
+  background: #0009;
+}
+.lightbox .flex {
+  padding: 8px 12px 8px 18px;
+  height: 52px;
+}
+.lightbox small,
+.lightbox button {
+  flex: none;
+  white-space: nowrap;
+}
+.stage {
+  display: flex;
+  overflow: auto;
+  background: var(--panel);
+  height: calc(100% - 52px);
+}
+.stage img {
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  cursor: zoom-in;
+}
+.stage.zoom img {
+  max-width: none;
+  max-height: none;
+  flex: none;
+  cursor: zoom-out;
+}
+.lightbox :is(.prev, .next) {
+  position: absolute;
+  top: 50%;
+  background: var(--bg);
+  box-shadow: 0 1px 6px #0002;
+  border-radius: 50%;
+  padding: 9px;
+}
+.lightbox .prev {
+  left: 12px;
+}
+.lightbox .next {
+  right: 12px;
+}
+.lightbox .next svg {
+  transform: rotate(180deg);
+}
 </style><body><aside></aside><main></main><dialog></dialog><div role="status" id="toast"></div><script>const QUESTION_STATUSES = ["已解待确认", "已解", "未解", "挂起"];
 const QUESTION_IMAGE_LIMIT = 20 * 1024 * 1024;
 const MAX_EVIDENCE_IMAGES = 10;
@@ -1294,7 +1378,7 @@ addEventListener("message", (e) => {
 });
 const ready = request("ui/initialize", {
   protocolVersion: "2026-01-26",
-  appInfo: { name: "codex-easiclass-question", version: "1.3.0" },
+  appInfo: { name: "codex-easiclass-question", version: "1.4.0" },
   appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
 }).then((r) => {
   parent.postMessage(
@@ -1312,7 +1396,7 @@ const writeActions = new Set([
   "createFeedback",
   "identify",
   "savePreferences",
-  "spawn",
+  "prefill",
   "navigate",
   "link",
   "unlink",
@@ -1478,7 +1562,7 @@ function nav() {
     [groups.processing, groups.completed]
       .map(
         (list, i) =>
-          `<details ${!i || list.some((x) => x.id === detail?.item.id) ? "open" : ""}><summary>${i ? "已完成" : "处理中"} <small>${list.length}</small></summary>${list.map((x) => `<details ${detail?.item.id === x.id ? "open" : ""}><summary class="${x.id === detail?.item.id ? "active" : ""}"><span class="truncate" title="${esc(x.title)}">${esc(x.title)}</span></summary>${btn("详情 · " + esc(x.serial), "open:" + x.id, "child")}${x.threadIds.map((n) => btn(icon("chat") + '<span class="truncate">' + esc(thread(n)?.title || x.serial + " 故障原因分析与排查建议") + "</span>", "chat:" + n, "child")).join("")}${btn(icon("plus") + "新建会话", "new:" + x.id, "child")}</details>`).join("")}</details>`,
+          `<details ${!i || list.some((x) => x.id === detail?.item.id) ? "open" : ""}><summary>${i ? "已完成" : "处理中"} <small>${list.length}</small></summary>${list.map((x) => `<details ${detail?.item.id === x.id ? "open" : ""}><summary class="${x.id === detail?.item.id ? "active" : ""}"><span class="truncate" title="${esc(x.title)}">${esc(x.title)}</span></summary>${btn("详情 · " + esc(x.serial), "open:" + x.id, "child")}${x.threadIds.map((n) => btn(icon("chat") + '<span class="truncate">' + esc(thread(n)?.title || x.serial + " 故障原因分析与排查建议") + "</span>", "chat:" + n, "child")).join("")}${btn(icon("plus") + (x.threadIds.length ? "新建会话" : "开始分析"), "new:" + x.id, "child")}</details>`).join("")}</details>`,
       )
       .join("") +
     `<div class="bottom">${btn(icon("settings") + "设置" + '<small class="spacer truncate">' + esc(board.name || board.member) + "</small>", "preferences")}<div class="flex"><small>${board.syncedAt ? "同步于 " + date(board.syncedAt) : "尚未同步"}</small>${btn(icon("refresh") + "刷新", "sync", "sub spacer")}</div></div>`;
@@ -1567,7 +1651,7 @@ function fillProjects(box) {
     list.push({
       id: "",
       title: box.classList.contains("compact")
-        ? "不在项目中工作"
+        ? "使用 Codex 当前项目"
         : "清除默认项目",
     });
   box.querySelector(".project-list").innerHTML =
@@ -1619,7 +1703,8 @@ document.addEventListener("click", (e) => {
     box.querySelector("[name=workspace]").value = path;
     const label = box.querySelector(".project-trigger span");
     if (label) selectedWorkspace = path;
-    if (label) label.textContent = path ? projectName(path) : "不在项目中工作";
+    if (label)
+      label.textContent = path ? projectName(path) : "使用 Codex 当前项目";
     box.querySelector(".project-trigger").title = path;
     closeProjects();
     return;
@@ -1745,9 +1830,9 @@ function nativeLaunch() {
   return `<div class="native-launch">
   <div class="flex multi">${projectField(selectedWorkspace ?? settings.workspace, true)}
     ${btn("预览内容", "previewAnalysis", "spacer sub")}
-    ${btn(creating ? "正在创建…" : "开始分析 ↗", "analyze", "primary")}
+    ${btn(creating ? "正在打开…" : "开始分析", "analyze", "primary")}
   </div>
-  <small>在 Codex 中以只读权限开始分析。发送提示词和工单描述，不含附件。</small>
+  <small>仅预填到 Codex 新聊天，不会自动发送。</small>
   <div id="analysisPreview"></div></div>`;
 }
 function details() {
@@ -1759,7 +1844,7 @@ function details() {
  <div class="flex multi sub">${[q.module, q.platform, q.reporter, "提出时间 " + date(q.createdAt), q.currentNode || detail.outcome].filter(Boolean).map(esc).join(" · ")}
  ${q.schoolCode ? btn("学校代码 " + esc(q.schoolCode), "school", "pill") : ""}</div>
  <h2>问题描述</h2><p>${esc(q.description)}</p>
- ${files.length ? "<h2>截图与附件</h2>" + files.map((f, i) => btn(icon("link") + esc(f.name || "附件"), "file:" + i, "sub")).join("") : ""}
+ ${files.length ? "<h2>截图与附件</h2>" + attachmentList(q, files) : ""}
  ${detail.warning ? '<p class="error">' + esc(detail.warning) + "</p>" : ""}</section>
  <details class="group" id="flow"><summary>流程动态</summary><div id="steps">${detail.kind === "initiatedDetail" ? stepList() : "加载中…"}</div></details>
  ${
@@ -1801,7 +1886,7 @@ let directoryRequest;
 async function sessions(force = false) {
   if (directoryRequest) return directoryRequest;
   if (directory.loaded && !force) return;
-  directoryRequest = call("directory")
+  directoryRequest = call("directory", { refresh: force })
     .then((data) => {
       directory = { ...data, loaded: true };
       const active = document.querySelector(".projects:not([hidden])");
@@ -2220,41 +2305,26 @@ function leave() {
   detail = null;
   steps = [];
 }
-async function spawn() {
+async function prefill() {
   if (creating || !detail) return;
-  const at = route,
-    item = detail.item,
-    member = board.member;
-  const workspace = $("main [name=workspace]").value;
+  const at = route;
   const button = $("[data-action=analyze]");
   creating = true;
   button.disabled = true;
-  button.textContent = "正在创建…";
+  button.textContent = "正在打开…";
   try {
-    const r = await call("spawn", {
-      id: item.id,
-      workspace,
+    const r = await call("prefill", {
+      id: detail.item.id,
+      workspace: $("main [name=workspace]").value,
       preview: $("#analysisPreview").dataset.fingerprint,
     });
-    if (member !== board.member) return;
-    const row = board.questions.find((x) => x.id === item.id);
-    if (row && !row.threadIds.includes(r.threadId)) {
-      row.threadIds.push(r.threadId);
-      row.startedAt = Date.now();
-    }
-    if (at === route && detail) {
-      detail.compose = false;
-      const top = main.scrollTop;
-      render();
-      main.scrollTop = top;
-    } else nav();
-    notify(r.message);
+    if (at === route) notify(r.message);
   } finally {
     creating = false;
     const current = $("[data-action=analyze]");
     if (current) {
       current.disabled = false;
-      current.textContent = "开始分析 ↗";
+      current.textContent = "开始分析";
     }
   }
 }
@@ -2346,9 +2416,15 @@ async function action(a, id) {
       await call("copy", { text: $("#analysisPreview p").textContent });
       return notify("已复制分析内容");
     case "new":
+      if (
+        q?.id === id &&
+        $("[data-action=analyze]") &&
+        !board.questions.find((x) => x.id === id)?.threadIds.length
+      )
+        return prefill();
       return openItem(id, false, true);
     case "analyze":
-      return spawn();
+      return prefill();
     case "unlink":
       return dialog(
         "取消关联",
@@ -2905,4 +2981,105 @@ function enhanceForm(form) {
     form.querySelector("footer").prepend(draft);
   }
 }
+
+// Signed file URLs stay in the ticket view. Only load raster images from
+// the same HTTPS origin as the ticket; other attachments remain links.
+function attachmentList(ticket, files) {
+  const photos = [],
+    links = [];
+  for (const [index, file] of files.entries()) {
+    const url = URL.canParse(file.url) ? new URL(file.url) : null;
+    const name = file.name || "附件";
+    const raster = /\.(png|jpe?g|webp|gif|avif|bmp)$/i;
+    if (
+      url?.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      ticket.url?.startsWith(url.origin + "/") &&
+      [name, url.pathname, url.searchParams.get("filename")].some((s) =>
+        raster.test(s),
+      )
+    ) {
+      photos.push(`<button type="button" class="thumbnail" data-photo="${index}" title="${esc(name)}" aria-label="放大查看 ${esc(name)}">
+        <img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="${esc(name)}" src="${esc(url.href)}">
+      </button>`);
+    } else links.push(btn(icon("link") + esc(name), "file:" + index, "sub"));
+  }
+  return (
+    (photos.length ? `<div class="photos">${photos.join("")}</div>` : "") +
+    links.join("")
+  );
+}
+
+// Preserve access to the original link if a signed URL expires or the
+// desktop host disallows displaying it inline.
+main.addEventListener(
+  "error",
+  (e) => {
+    const button = e.target.closest?.(".thumbnail");
+    if (!button) return;
+    button.dataset.action = "file:" + button.dataset.photo;
+    delete button.dataset.photo;
+    button.classList.add("unavailable");
+    button.setAttribute("aria-label", "打开原图 " + button.title);
+    button.innerHTML = icon("link") + "打开原图";
+  },
+  true,
+);
+
+main.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-photo]");
+  if (!button) return;
+  const images = Array.from(main.querySelectorAll("[data-photo] img"));
+  let current = images.indexOf(button.querySelector("img"));
+  if (current < 0) return;
+  const viewer = document.createElement("dialog");
+  viewer.className = "lightbox";
+  viewer.setAttribute("aria-label", "图片预览");
+  viewer.innerHTML = `<div class="flex">
+    <span class="truncate"></span><small></small>
+    <button class="spacer sub" data-original>原图 ↗</button>
+    <button aria-label="关闭预览" data-dismiss>${icon("close")}</button>
+  </div>
+  <div class="stage"><img referrerpolicy="no-referrer"></div>
+  ${images.length > 1 ? ' <button aria-label="上一张" class="prev">' + icon("back") + '</button><button aria-label="下一张" class="next">' + icon("back") + "</button>" : ""}`;
+  const stage = viewer.querySelector(".stage"),
+    full = stage.querySelector("img");
+  function show(step) {
+    current = (current + step + images.length) % images.length;
+    const image = images[current];
+    stage.classList.remove("zoom");
+    full.src = image.src;
+    full.alt = image.alt;
+    viewer.querySelector("span").textContent = image.alt;
+    viewer.querySelector("small").textContent =
+      current + 1 + " / " + images.length;
+  }
+  viewer.onclick = (e) => {
+    if (
+      e.target === viewer ||
+      e.target === stage ||
+      e.target.closest("[data-dismiss]")
+    )
+      viewer.close();
+    else if (e.target === full) stage.classList.toggle("zoom");
+    else if (e.target.closest(".prev")) show(-1);
+    else if (e.target.closest(".next")) show(1);
+    else if (e.target.closest("[data-original]"))
+      void call("visit", { url: full.src }).catch((err) => {
+        viewer.close();
+        error(err);
+      });
+  };
+  viewer.onkeydown = (e) => {
+    if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+      e.preventDefault();
+      show(e.key === "ArrowLeft" ? -1 : 1);
+    }
+  };
+  viewer.onclose = () => viewer.remove();
+  document.body.append(viewer);
+  show(0);
+  viewer.showModal();
+});
 </script></body></html>

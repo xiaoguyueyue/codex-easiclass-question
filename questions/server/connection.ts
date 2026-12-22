@@ -67,7 +67,7 @@ export async function withServer<T>(fn: (send: Send) => Promise<T>) {
     });
   try {
     await send("initialize", {
-      clientInfo: { name: "questions_inbox", version: "1.3.0" },
+      clientInfo: { name: "questions_inbox", version: "1.4.0" },
       capabilities: { experimentalApi: true },
     });
     write({ method: "initialized" });

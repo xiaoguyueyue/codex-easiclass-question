@@ -51,7 +51,7 @@ test("Empty profile gates all data, ignores legacy defaults and remembers explic
   assert.equal(next.member, member);
   assert(requests > 0);
   const id = "12345678-1234-4123-8123-123456789012";
-  for (const action of ["conversation", "follow", "interrupt"])
+  for (const action of ["conversation", "follow", "interrupt", "spawn"])
     assert(
       !input.safeParse({ action, member, threadId: id, prompt: "test" })
         .success,
@@ -59,7 +59,7 @@ test("Empty profile gates all data, ignores legacy defaults and remembers explic
   await assert.rejects(run({ action: "navigate", id, member }), /未关联/);
   assert(
     !input.safeParse({
-      action: "spawn",
+      action: "prefill",
       member,
       id: "case_01",
       workspace: dir,

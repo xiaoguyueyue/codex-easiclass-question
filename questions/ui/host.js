@@ -32,7 +32,7 @@ addEventListener("message", (e) => {
 });
 const ready = request("ui/initialize", {
   protocolVersion: "2026-01-26",
-  appInfo: { name: "codex-easiclass-question", version: "1.3.0" },
+  appInfo: { name: "codex-easiclass-question", version: "1.4.0" },
   appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
 }).then((r) => {
   parent.postMessage(
@@ -50,7 +50,7 @@ const writeActions = new Set([
   "createFeedback",
   "identify",
   "savePreferences",
-  "spawn",
+  "prefill",
   "navigate",
   "link",
   "unlink",

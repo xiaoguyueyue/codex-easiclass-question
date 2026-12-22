@@ -122,7 +122,7 @@ function nav() {
     [groups.processing, groups.completed]
       .map(
         (list, i) =>
-          `<details ${!i || list.some((x) => x.id === detail?.item.id) ? "open" : ""}><summary>${i ? "已完成" : "处理中"} <small>${list.length}</small></summary>${list.map((x) => `<details ${detail?.item.id === x.id ? "open" : ""}><summary class="${x.id === detail?.item.id ? "active" : ""}"><span class="truncate" title="${esc(x.title)}">${esc(x.title)}</span></summary>${btn("详情 · " + esc(x.serial), "open:" + x.id, "child")}${x.threadIds.map((n) => btn(icon("chat") + '<span class="truncate">' + esc(thread(n)?.title || x.serial + " 故障原因分析与排查建议") + "</span>", "chat:" + n, "child")).join("")}${btn(icon("plus") + "新建会话", "new:" + x.id, "child")}</details>`).join("")}</details>`,
+          `<details ${!i || list.some((x) => x.id === detail?.item.id) ? "open" : ""}><summary>${i ? "已完成" : "处理中"} <small>${list.length}</small></summary>${list.map((x) => `<details ${detail?.item.id === x.id ? "open" : ""}><summary class="${x.id === detail?.item.id ? "active" : ""}"><span class="truncate" title="${esc(x.title)}">${esc(x.title)}</span></summary>${btn("详情 · " + esc(x.serial), "open:" + x.id, "child")}${x.threadIds.map((n) => btn(icon("chat") + '<span class="truncate">' + esc(thread(n)?.title || x.serial + " 故障原因分析与排查建议") + "</span>", "chat:" + n, "child")).join("")}${btn(icon("plus") + (x.threadIds.length ? "新建会话" : "开始分析"), "new:" + x.id, "child")}</details>`).join("")}</details>`,
       )
       .join("") +
     `<div class="bottom">${btn(icon("settings") + "设置" + '<small class="spacer truncate">' + esc(board.name || board.member) + "</small>", "preferences")}<div class="flex"><small>${board.syncedAt ? "同步于 " + date(board.syncedAt) : "尚未同步"}</small>${btn(icon("refresh") + "刷新", "sync", "sub spacer")}</div></div>`;
@@ -211,7 +211,7 @@ function fillProjects(box) {
     list.push({
       id: "",
       title: box.classList.contains("compact")
-        ? "不在项目中工作"
+        ? "使用 Codex 当前项目"
         : "清除默认项目",
     });
   box.querySelector(".project-list").innerHTML =
@@ -263,7 +263,8 @@ document.addEventListener("click", (e) => {
     box.querySelector("[name=workspace]").value = path;
     const label = box.querySelector(".project-trigger span");
     if (label) selectedWorkspace = path;
-    if (label) label.textContent = path ? projectName(path) : "不在项目中工作";
+    if (label)
+      label.textContent = path ? projectName(path) : "使用 Codex 当前项目";
     box.querySelector(".project-trigger").title = path;
     closeProjects();
     return;
@@ -389,9 +390,9 @@ function nativeLaunch() {
   return `<div class="native-launch">
   <div class="flex multi">${projectField(selectedWorkspace ?? settings.workspace, true)}
     ${btn("预览内容", "previewAnalysis", "spacer sub")}
-    ${btn(creating ? "正在创建…" : "开始分析 ↗", "analyze", "primary")}
+    ${btn(creating ? "正在打开…" : "开始分析", "analyze", "primary")}
   </div>
-  <small>在 Codex 中以只读权限开始分析。发送提示词和工单描述，不含附件。</small>
+  <small>仅预填到 Codex 新聊天，不会自动发送。</small>
   <div id="analysisPreview"></div></div>`;
 }
 function details() {
@@ -403,7 +404,7 @@ function details() {
  <div class="flex multi sub">${[q.module, q.platform, q.reporter, "提出时间 " + date(q.createdAt), q.currentNode || detail.outcome].filter(Boolean).map(esc).join(" · ")}
  ${q.schoolCode ? btn("学校代码 " + esc(q.schoolCode), "school", "pill") : ""}</div>
  <h2>问题描述</h2><p>${esc(q.description)}</p>
- ${files.length ? "<h2>截图与附件</h2>" + files.map((f, i) => btn(icon("link") + esc(f.name || "附件"), "file:" + i, "sub")).join("") : ""}
+ ${files.length ? "<h2>截图与附件</h2>" + attachmentList(q, files) : ""}
  ${detail.warning ? '<p class="error">' + esc(detail.warning) + "</p>" : ""}</section>
  <details class="group" id="flow"><summary>流程动态</summary><div id="steps">${detail.kind === "initiatedDetail" ? stepList() : "加载中…"}</div></details>
  ${
@@ -445,7 +446,7 @@ let directoryRequest;
 async function sessions(force = false) {
   if (directoryRequest) return directoryRequest;
   if (directory.loaded && !force) return;
-  directoryRequest = call("directory")
+  directoryRequest = call("directory", { refresh: force })
     .then((data) => {
       directory = { ...data, loaded: true };
       const active = document.querySelector(".projects:not([hidden])");
@@ -864,41 +865,26 @@ function leave() {
   detail = null;
   steps = [];
 }
-async function spawn() {
+async function prefill() {
   if (creating || !detail) return;
-  const at = route,
-    item = detail.item,
-    member = board.member;
-  const workspace = $("main [name=workspace]").value;
+  const at = route;
   const button = $("[data-action=analyze]");
   creating = true;
   button.disabled = true;
-  button.textContent = "正在创建…";
+  button.textContent = "正在打开…";
   try {
-    const r = await call("spawn", {
-      id: item.id,
-      workspace,
+    const r = await call("prefill", {
+      id: detail.item.id,
+      workspace: $("main [name=workspace]").value,
       preview: $("#analysisPreview").dataset.fingerprint,
     });
-    if (member !== board.member) return;
-    const row = board.questions.find((x) => x.id === item.id);
-    if (row && !row.threadIds.includes(r.threadId)) {
-      row.threadIds.push(r.threadId);
-      row.startedAt = Date.now();
-    }
-    if (at === route && detail) {
-      detail.compose = false;
-      const top = main.scrollTop;
-      render();
-      main.scrollTop = top;
-    } else nav();
-    notify(r.message);
+    if (at === route) notify(r.message);
   } finally {
     creating = false;
     const current = $("[data-action=analyze]");
     if (current) {
       current.disabled = false;
-      current.textContent = "开始分析 ↗";
+      current.textContent = "开始分析";
     }
   }
 }
@@ -990,9 +976,15 @@ async function action(a, id) {
       await call("copy", { text: $("#analysisPreview p").textContent });
       return notify("已复制分析内容");
     case "new":
+      if (
+        q?.id === id &&
+        $("[data-action=analyze]") &&
+        !board.questions.find((x) => x.id === id)?.threadIds.length
+      )
+        return prefill();
       return openItem(id, false, true);
     case "analyze":
-      return spawn();
+      return prefill();
     case "unlink":
       return dialog(
         "取消关联",

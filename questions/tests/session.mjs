@@ -1,38 +1,34 @@
-import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
+import assert from "node:assert/strict";
+import { nativeDraft, nativeThread } from "../server/codex.ts";
+import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { strict as assert } from "node:assert";
-import {
-  prepareThread,
-  nativeLinks,
-  withServer,
-  readThread,
-} from "../server/codex.ts";
-const home = mkdtempSync(join(tmpdir(), "question-check-"));
-process.env.CODEX_HOME = process.env.HOME = home;
-const project = join(home, "demo");
-mkdirSync(project);
-process.chdir(project);
+import { randomUUID } from "node:crypto";
+
+const workspace = mkdtempSync(join(tmpdir(), "项目 + # & ? "));
 try {
-  await assert.rejects(prepareThread(join(home, "missing"), "demo"), /目录/);
-  const id = await prepareThread(project, "demo");
-  const persisted = await readThread(id);
-  assert.equal(persisted.id, id);
-  assert.equal(persisted.name, "demo 故障原因分析与排查建议");
-  assert.deepEqual(nativeLinks(id), ["codex://threads/" + id]);
-  assert.deepEqual(nativeLinks(id, true), [
-    "codex://threads/wake/" + id,
-    "codex://threads/" + id,
-  ]);
-  assert.throws(() => nativeLinks(id + "?prompt=bad"));
-  const r = await withServer((send) => send("thread/resume", { threadId: id }));
-  assert.equal(r.sandbox.type, "readOnly");
-  assert.equal(r.approvalPolicy, "on-request");
-  assert.equal(r.cwd, project);
+  const prompt = "预填内容 + & # ? % =\n第二行 😃";
+  const draft = new URL(await nativeDraft(workspace, prompt));
+  assert.equal(draft.protocol, "codex:");
+  assert.equal(draft.host, "threads");
+  assert.equal(draft.pathname, "/new");
+  assert.deepEqual(
+    [...draft.searchParams],
+    [
+      ["path", workspace],
+      ["prompt", prompt],
+    ],
+  );
+  assert.equal(draft.hash, "");
+  const blank = new URL(await nativeDraft("", prompt));
+  assert.deepEqual([...blank.searchParams], [["prompt", prompt]]);
+  await assert.rejects(nativeDraft(join(workspace, "missing"), prompt), /目录/);
+  const id = randomUUID();
+  assert.equal(nativeThread(id), "codex://threads/" + id);
+  assert.throws(() => nativeThread(id + "?prompt=bad"));
   console.log(
-    "PASS native routes, empty named thread, read-only defaults, cwd; no model or desktop launch",
+    "PASS native new-chat path, multiline Unicode and reserved characters, current project, existing thread",
   );
 } finally {
-  process.chdir(tmpdir());
-  rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+  rmSync(workspace, { recursive: true, force: true });
 }

@@ -1,9 +1,9 @@
 import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { backend } from "./backend.ts";
+import { backend, dataRoot } from "./backend.ts";
 import { input } from "../shared/rpc.ts";
-import { QuestionError } from "./questions/config.ts";
+import { QuestionError, readQuestionConfig } from "./questions/config.ts";
 const key = randomUUID();
 const html = readFileSync(
   new URL("./inbox.html", import.meta.url),
@@ -20,7 +20,25 @@ const icons = [
     sizes: ["any"],
   },
 ];
+// Only the configured ticket site can serve inline media. Do not allow
+// arbitrary attachment hosts or enable network calls from the app view.
+function mediaOrigins() {
+  try {
+    const config = readQuestionConfig(dataRoot);
+    return config ? [new URL(config.origin).origin] : [];
+  } catch {
+    return [];
+  }
+}
+const resourceDomains = mediaOrigins();
 const resource = {
+  _meta: {
+    ui: { csp: { resourceDomains } },
+    "openai/widgetCSP": {
+      resource_domains: resourceDomains,
+      connect_domains: [],
+    },
+  },
   icons,
   uri: "ui://questions/inbox-v1.html",
   name: "问题",
@@ -78,7 +96,7 @@ const write = new Set([
   "createFeedback",
   "identify",
   "savePreferences",
-  "spawn",
+  "prefill",
   "navigate",
   "link",
   "unlink",
@@ -106,7 +124,7 @@ async function handle(method: string, p: any = {}) {
           icons,
           name: "codex-easiclass-question",
           title: "问题",
-          version: "1.3.0",
+          version: "1.4.0",
         },
       };
     case "ping":
