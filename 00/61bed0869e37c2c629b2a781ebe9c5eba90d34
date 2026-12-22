@@ -1,0 +1,71 @@
+questions/server/view-key.ts
+  dab0fea5bc0fe051 1-59
+README.md
+  dab0fea5bc0fe051 43,53,68
+questions/server/connection.ts
+  dab0fea5bc0fe051 70
+plugins/questions/server.mjs
+  dab0fea5bc0fe051 9-63,75,174,182-183,20428-20429,20493,20499,20566,20709,20718,20894,20960,20984,21057,21246,21248,21340,21528,21588,21656,21770-21771,21775-21776,21810-21811,21887,21915-21916,21922,21938,21948,22027,22039-22040
+questions/tests/installed.py
+  dab0fea5bc0fe051 4
+questions/server/main.ts
+  dab0fea5bc0fe051 2-3,8,35-40,50,134,146-147
+.gitignore
+  dab0fea5bc0fe051 11-12
+questions/package.json
+  dab0fea5bc0fe051 4
+questions/tests/restart.py
+  dab0fea5bc0fe051 1-77
+questions/shared/domain/questions.ts
+  dab0fea5bc0fe051 15
+plugins/questions/.codex-plugin/plugin.json
+  dab0fea5bc0fe051 3
+questions/tests/conversation.mjs
+  dab0fea5bc0fe051 53-55,74
+questions/ui/app.js
+  dab0fea5bc0fe051 395
+questions/tests/frame-live.mjs
+  dab0fea5bc0fe051 11,16-29,33-38,53-58,102,106-107
+questions/server/analysis.ts
+  dab0fea5bc0fe051 29
+questions/ui/host.js
+  dab0fea5bc0fe051 35
+plugins/questions/inbox.html
+  dab0fea5bc0fe051 1182,1381,1835
+questions/tests/check.sh
+  dab0fea5bc0fe051 12,16
+questions/server/backend.ts
+  dab0fea5bc0fe051 76-80
+questions/tests/access.test.ts
+  dab0fea5bc0fe051 98,109-116,125
+questions/tests/ui.cjs
+  dab0fea5bc0fe051 121,302-305
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.7",
+  "base_commit_sha": "0061bed0869e37c2c629b2a781ebe9c5eba90d34",
+  "prompts": {
+    "dab0fea5bc0fe051": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29be4-47e4-7c03-ab4a-f08db2d8a766",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "xiaobiaoxu <xiaobiaoxu@cvte.com>",
+      "messages": [],
+      "total_additions": 312,
+      "total_deletions": 83,
+      "accepted_lines": 312,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/f8d047ddc9fa8045f8401a2f262eb9ff6ce2f4f4c32bc86559100e4db3961b89",
+      "token_usage": {
+        "input_tokens": 174470,
+        "output_tokens": 5368,
+        "cache_read_tokens": 1669126,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
