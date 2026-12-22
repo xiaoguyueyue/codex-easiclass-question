@@ -1,0 +1,51 @@
+questions/package.json
+  48eefcbc8c3b35f7 4
+questions/tests/frame-live.mjs
+  48eefcbc8c3b35f7 11
+plugins/questions/.codex-plugin/plugin.json
+  48eefcbc8c3b35f7 3
+plugins/questions/server.mjs
+  48eefcbc8c3b35f7 21604,21972
+questions/tests/installed.py
+  48eefcbc8c3b35f7 4
+plugins/questions/inbox.html
+  48eefcbc8c3b35f7 1381
+questions/server/connection.ts
+  48eefcbc8c3b35f7 70
+questions/server/main.ts
+  48eefcbc8c3b35f7 127
+questions/tests/check.sh
+  48eefcbc8c3b35f7 15
+questions/tests/access.test.ts
+  48eefcbc8c3b35f7 109
+questions/ui/host.js
+  48eefcbc8c3b35f7 35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.7",
+  "base_commit_sha": "8da516167d8b313e0e5dc80bbfb280ce4e55f11c",
+  "prompts": {
+    "48eefcbc8c3b35f7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29bdc-4a9b-7a80-a105-31e58e7c403e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "xiaobiaoxu <xiaobiaoxu@cvte.com>",
+      "messages": [],
+      "total_additions": 12,
+      "total_deletions": 14,
+      "accepted_lines": 12,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/fda8292ba8efe3bd33f0988caa464a577fd7564fe67af2a3443ddc342d02b314",
+      "token_usage": {
+        "input_tokens": 152122,
+        "output_tokens": 754,
+        "cache_read_tokens": 151032,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
