@@ -21653,7 +21653,7 @@ async function withServer(fn) {
   });
   try {
     await send("initialize", {
-      clientInfo: { name: "questions_inbox", version: "1.4.3" },
+      clientInfo: { name: "questions_inbox", version: "1.4.4" },
       capabilities: { experimentalApi: true }
     });
     write2({ method: "initialized" });
@@ -22024,7 +22024,7 @@ async function handle(method, p = {}) {
           icons,
           name: "codex-easiclass-question",
           title: "\u95EE\u9898",
-          version: "1.4.3"
+          version: "1.4.4"
         }
       };
     case "ping":

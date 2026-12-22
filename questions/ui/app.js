@@ -64,6 +64,7 @@ let board = { member: "", questions: [] },
   agentId = "",
   timer,
   busy = false,
+  refreshing = false,
   people = [],
   drafts = [],
   selectedWorkspace = null;
@@ -103,6 +104,12 @@ async function guard(fn) {
     document.body.classList.remove("busy");
   }
 }
+function updateRefreshButton() {
+  const button = side.querySelector('[data-action="sync"]');
+  if (!button) return;
+  button.disabled = refreshing;
+  button.setAttribute("aria-busy", String(refreshing));
+}
 function nav() {
   const groups = recentQuestionGroups(board.questions, detail?.item.id);
   side.innerHTML =
@@ -126,6 +133,7 @@ function nav() {
       )
       .join("") +
     `<div class="bottom">${btn(icon("settings") + "设置" + '<small class="spacer truncate">' + esc(board.name || board.member) + "</small>", "preferences")}<div class="flex"><small>${board.syncedAt ? "同步于 " + date(board.syncedAt) : "尚未同步"}</small>${btn(icon("refresh") + "刷新", "sync", "sub spacer")}</div></div>`;
+  updateRefreshButton();
 }
 function rows() {
   const created = tab === "created";
@@ -523,7 +531,7 @@ async function openItem(id, own = false, compose = false) {
   detail = { ...data, active: false, checking: true, compose };
   render();
   if (compose) $("[data-action=analyze]")?.focus();
-  void call("open", { id, refresh: true })
+  return call("open", { id, refresh: true })
     .then((fresh) => {
       if (at !== route) return;
       detail = { ...fresh, compose };
@@ -911,18 +919,36 @@ async function action(a, id) {
       render();
       break;
     case "sync": {
-      if (q) return openItem(q.id, detail.kind === "initiatedDetail");
-      const at = route;
-      notify("正在同步…");
-      if (tab === "created") await created();
-      else {
-        const next = await call("sync");
-        if (at !== route) return;
-        board = next;
-      }
-      if (at === route) {
-        render();
-        notify("已刷新");
+      if (refreshing) return;
+      refreshing = true;
+      updateRefreshButton();
+      const start = performance.now();
+      try {
+        if (q) {
+          await openItem(q.id, detail.kind === "initiatedDetail");
+          return;
+        }
+        const at = route;
+        notify("正在同步…");
+        if (tab === "created") await created();
+        else {
+          const next = await call("sync");
+          if (at !== route) return;
+          board = next;
+        }
+        if (at === route) {
+          render();
+          notify("已刷新");
+        }
+      } finally {
+        // Keep feedback visible for fast responses without delaying the data.
+        const finish = () => {
+          refreshing = false;
+          updateRefreshButton();
+        };
+        const remaining = 400 - (performance.now() - start);
+        if (remaining > 0) setTimeout(finish, remaining);
+        else finish();
       }
       break;
     }
@@ -1078,7 +1104,7 @@ document.addEventListener("click", (e) => {
   }
   const [a, ...rest] = b.dataset.action.split(":");
   if (a === "menu") return side.classList.toggle("open");
-  side.classList.remove("open");
+  if (a !== "sync") side.classList.remove("open");
   if (
     [
       "page",

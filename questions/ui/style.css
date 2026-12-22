@@ -554,6 +554,23 @@ aside {
   font-size: 12px;
   gap: 4px;
 }
+[data-action="sync"][aria-busy="true"] {
+  cursor: progress;
+}
+[data-action="sync"][aria-busy="true"] svg {
+  animation: refresh-spin 0.8s linear infinite;
+}
+@keyframes refresh-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-action="sync"][aria-busy="true"] svg {
+    animation: none;
+    opacity: 0.5;
+  }
+}
 .bottom svg {
   width: 16px;
   height: 16px;

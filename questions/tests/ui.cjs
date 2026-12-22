@@ -123,8 +123,27 @@ const { chromium } = require("playwright-core"),
           case "navigate":
             window.opened = p.id;
             break;
-          case "list":
           case "sync":
+            await new Promise((resolve) => {
+              window.finishRefresh = resolve;
+            });
+            if (window.failRefresh) {
+              frame.contentWindow.postMessage(
+                {
+                  jsonrpc: "2.0",
+                  id,
+                  result: {
+                    isError: true,
+                    content: [{ type: "text", text: "模拟同步失败" }],
+                  },
+                },
+                "*",
+              );
+              break;
+            }
+            data = board;
+            break;
+          case "list":
             data = board;
             break;
           case "directory":
@@ -220,6 +239,43 @@ const { chromium } = require("playwright-core"),
     await el(".onboard input").fill("self");
     await el(".onboard input").press("Enter");
     await el(".row").first().waitFor();
+    const sync = el('[data-action="sync"]');
+    const spinning = () =>
+      sync
+        .locator("svg")
+        .evaluate(
+          (icon) =>
+            getComputedStyle(icon).animationName === "refresh-spin" &&
+            icon.getAnimations().some((a) => a.playState === "running"),
+        );
+    const waitIdle = () => el('[data-action="sync"]:enabled').waitFor();
+    for (const failed of [false, true]) {
+      await page.evaluate((fail) => {
+        window.failRefresh = fail;
+      }, failed);
+      await click("sync");
+      await page.waitForFunction(() => Boolean(window.finishRefresh));
+      assert(await spinning(), "refresh icon should rotate while waiting");
+      assert(await sync.isDisabled());
+      assert.equal(await sync.innerText(), "刷新");
+      await sync.evaluate((button) => button.click());
+      await page.evaluate(() => {
+        window.finishRefresh();
+        window.finishRefresh = null;
+      });
+      await waitIdle();
+      assert(!(await spinning()));
+      assert.equal(
+        await el("#toast").textContent(),
+        failed ? "模拟同步失败" : "已刷新",
+      );
+    }
+    assert.equal(
+      await page.evaluate(
+        () => window.actions.filter((a) => a === "sync").length,
+      ),
+      2,
+    );
     await el("[data-field=priority]").click();
     await el(".flyout button").last().click();
     assert.equal(await el("#priority").inputValue(), "P1");
@@ -262,6 +318,11 @@ const { chromium } = require("playwright-core"),
       await page.evaluate(() => window.actions.includes("timeline")),
       false,
     );
+    await click("sync");
+    await el("[data-action=analyze]").waitFor();
+    assert(await spinning(), "detail refresh must wait for the remote check");
+    await waitIdle();
+    assert(!(await spinning()));
     await click("back");
     await click("open:t");
     await el("[data-action=analyze]").waitFor();
@@ -442,7 +503,7 @@ const { chromium } = require("playwright-core"),
     await el("aside.open").waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      "PASS frame: filters, searchable contacts by name/ID, select/drop/remove attachments, dark mode, project alignment, cached open, lazy flow, gallery, zoom, image fallback, native prefill, preview, reopen, link, unlink, save, double-confirm transfer, draft restore, narrow menu (mock RPC)",
+      "PASS frame: list/detail refresh animation, error cleanup and deduplication, filters, searchable contacts by name/ID, select/drop/remove attachments, dark mode, project alignment, cached open, lazy flow, gallery, zoom, image fallback, native prefill, preview, reopen, link, unlink, save, double-confirm transfer, draft restore, narrow menu (mock RPC)",
     );
   } finally {
     await browser.close();
