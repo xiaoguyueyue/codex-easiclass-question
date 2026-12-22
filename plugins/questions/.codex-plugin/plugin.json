@@ -1,6 +1,6 @@
 {
   "name": "codex-easiclass-question",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "在 Codex 内查看简道云问题、反馈、处理和关联会话。",
   "interface": {
     "displayName": "问题",

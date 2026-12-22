@@ -106,7 +106,7 @@ test("native handoff masks labelled credentials, preserves serial and normal lin
     context: "上下文 {{serial}}",
     firstMessage: "分析 {{serial}}",
   });
-  assert(result.startsWith("分析 Q-23\n\n上下文 Q-23"));
+  assert(result.startsWith("分析 Q-23\n\n上下文 Q-23\n\n测试账号："));
   assert(!result.includes("hidden"));
   assert(result.includes("[已隐藏]"));
   assert(result.endsWith("无法登录"));
