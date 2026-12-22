@@ -65,9 +65,15 @@ export function backend(root = dataRoot, config = root, launch = openCodex) {
     expires = 0;
   function settings() {
     const row = db.prepare("SELECT value FROM preferences WHERE id=1").get();
-    return row
-      ? preferences.parse(JSON.parse(String(row.value)))
-      : { ...DEFAULT_QUESTION_PROMPTS, workspace: "" };
+    if (!row) return { ...DEFAULT_QUESTION_PROMPTS, workspace: "" };
+    const saved = preferences.parse(JSON.parse(String(row.value)));
+    // Upgrade the previous stock template without overwriting custom prompts.
+    if (
+      saved.firstMessage ===
+      "简道云流水号：{{serial}}\n请结合问题描述和附件，排查问题的实际原因，提供排查依据和解决建议。"
+    )
+      saved.firstMessage = DEFAULT_QUESTION_PROMPTS.firstMessage;
+    return saved;
   }
   const fingerprint = (text: string) =>
     createHash("sha256").update(text).digest("hex");

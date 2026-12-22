@@ -294,7 +294,7 @@ function preferencesDialog() {
       "<small>切换编号会同步对应成员的问题和草稿。</small>" +
       "<h2>会话设置</h2><div class=project-label>默认项目目录</div>" +
       projectField(settings.workspace) +
-      "<small>所有成员共用。{{serial}} 会替换为流水号，每项最多 4000 字。</small>" +
+      "<small>所有成员共用。{{serial}} 为流水号，{{url}} 为当前工单的简道云地址。每项最多 4000 字。</small>" +
       field(
         "context",
         "会话自动上下文",

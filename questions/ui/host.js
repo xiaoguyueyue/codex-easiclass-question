@@ -32,7 +32,7 @@ addEventListener("message", (e) => {
 });
 const ready = request("ui/initialize", {
   protocolVersion: "2026-01-26",
-  appInfo: { name: "codex-easiclass-question", version: "1.4.0" },
+  appInfo: { name: "codex-easiclass-question", version: "1.4.1" },
   appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
 }).then((r) => {
   parent.postMessage(

@@ -98,6 +98,7 @@ import { analysisText, redact } from "../server/analysis.ts";
 test("native handoff masks labelled credentials, preserves serial and normal lines", () => {
   const item = {
     serial: "Q-23",
+    url: "https://forms.example.org/23",
     description:
       '测试账号：demo-hidden\n登录密码：value hidden\n密码 hidden\n密码=hidden\npassword: hidden\n"pwd": "hidden words"\nAuthorization: Bearer hidden\nAPI_KEY=hidden\nToken:hidden\n口令：\n\n  hidden\n无法登录',
   };
@@ -111,4 +112,28 @@ test("native handoff masks labelled credentials, preserves serial and normal lin
   assert(result.endsWith("无法登录"));
   assert(item.description.includes("hidden"));
   assert.equal(redact("密码重置页面报错"), "密码重置页面报错");
+});
+
+test("both prompt templates use the current record link without recursive substitution", () => {
+  for (const serial of ["A", "B"]) {
+    const url = "https://forms.example.org/data/" + serial + "/qr_link";
+    const result = analysisText(
+      { serial, url, description: "示例" },
+      {
+        firstMessage: "{{serial}}\n简道云地址：{{url}}",
+        context: "原单：{{url}}",
+      },
+    );
+    assert(
+      result.startsWith(serial + "\n简道云地址：" + url + "\n\n原单：" + url),
+    );
+  }
+  assert.equal(
+    questionAnalysisPrompt(
+      "{{url}}",
+      "{{serial}} {{url}}",
+      "https://forms.example.org",
+    ),
+    "{{url}} https://forms.example.org",
+  );
 });

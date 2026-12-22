@@ -32,7 +32,23 @@ try {
   db.close();
   const run = (action, params) =>
     api.run(input.parse({ action, ...target, ...params }));
+  const source = ticket();
+  const initial = await run("analysisPreview");
+  assert(
+    initial.text.startsWith(
+      `简道云流水号：${source.serial}\n简道云地址：${source.url}\n请结合问题描述和附件，排查问题的实际原因，提供排查依据和解决建议。`,
+    ),
+  );
+  const prefs = await run("preferences");
+  await run("savePreferences", {
+    settings: {
+      ...prefs,
+      firstMessage: prefs.firstMessage.replace("简道云地址：{{url}}\n", ""),
+    },
+  });
   const { text: prompt, fingerprint } = await run("analysisPreview");
+  assert.equal(prompt, initial.text);
+  assert.equal(prompt.split(source.url).length, 2);
   assert(!prompt.includes("example-hidden"));
   assert(prompt.includes("模拟工单"));
   await assert.rejects(

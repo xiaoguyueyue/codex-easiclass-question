@@ -124,7 +124,7 @@ async function handle(method: string, p: any = {}) {
           icons,
           name: "codex-easiclass-question",
           title: "问题",
-          version: "1.4.0",
+          version: "1.4.1",
         },
       };
     case "ping":
