@@ -37,6 +37,11 @@ with tempfile.TemporaryDirectory() as temp:
         meta=s['tools']['open_questions']['_meta']
         assert [e['type'] for e in meta['openai/ui']['entrypoints']]==['global','thread']
         resource=send('mcpServer/resource/read',{'server':s['name'],'uri':meta['ui']['resourceUri']},3)
+        assert meta['ui']['resourceUri']==meta['openai/outputTemplate']=='ui://questions/inbox-v1.html'
+        alias='ui://questions/inbox-0123456789abcdef0123.html'
+        cached=send('mcpServer/resource/read',{'server':s['name'],'uri':alias},5)
+        assert cached['contents'][0]==dict(resource['contents'][0],uri=alias)
+        print('PASS cached resource URI through Codex app-server')
         csp=resource['contents'][0]['_meta']['ui']['csp']
         assert csp['resourceDomains']==['https://forms.example.org']
         print('PASS attachment resource policy scoped to configured origin')

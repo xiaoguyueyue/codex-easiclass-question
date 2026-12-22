@@ -20,10 +20,14 @@ def start(home):
     )
 
 
-def send(worker, method, **params):
+def rpc(worker, method, **params):
     worker.stdin.write(json.dumps(dict(jsonrpc="2.0", id=1, method=method, params=params)) + "\n")
     worker.stdin.flush()
-    return json.loads(worker.stdout.readline())["result"]
+    return json.loads(worker.stdout.readline())
+
+
+def send(worker, method, **params):
+    return rpc(worker, method, **params)["result"]
 
 
 def page(worker):
@@ -63,7 +67,14 @@ with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as oth
         if result["isError"]:
             raise AssertionError("Cached page after restart: " + result["content"][0]["text"])
         assert not json.loads(result["content"][0]["text"])["member"]
-        assert second_uri == uri
+        assert second_uri == uri == "ui://questions/inbox-v1.html"
+        canonical = send(restarted, "resources/read", uri=uri)["contents"][0]
+        alias = "ui://questions/inbox-0123456789abcdef0123.html"
+        cached = send(restarted, "resources/read", uri=alias)["contents"][0]
+        assert cached == dict(canonical, uri=alias)
+        for bad in [None, [alias], alias + "?x", alias + "/other", alias.replace("questions", "other")]:
+            assert rpc(restarted, "resources/read", uri=bad)["error"]["code"] == -32602
+        print("PASS fixed resource URI, legacy cache alias and rejection of unrelated requests")
         key = Path(home) / "plugins/data/codex-easiclass-question/view.key"
         assert key.stat().st_mode & 0o777 == 0o600
         assert not query(second, view)["isError"]

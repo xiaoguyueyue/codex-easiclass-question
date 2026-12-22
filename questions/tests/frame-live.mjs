@@ -8,7 +8,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 const root = join(
   homedir(),
-  ".codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.4.4",
+  ".codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.4.5",
 );
 const spec = JSON.parse(readFileSync(join(root, ".mcp.json"), "utf8"))
   .mcpServers.questions;

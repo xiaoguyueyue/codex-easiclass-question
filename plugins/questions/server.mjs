@@ -6,7 +6,6 @@ var __export = (target2, all) => {
 
 // server/main.ts
 import { createInterface as createInterface2 } from "node:readline";
-import { createHash as createHash3 } from "node:crypto";
 
 // server/view-key.ts
 import { randomUUID } from "node:crypto";
@@ -20706,7 +20705,7 @@ function parseQuestion(config2, data) {
     name: textValue(owner.name),
     url: `${origin}/dashboard/app/${encodeURIComponent(config2.appId)}/form/${encodeURIComponent(config2.formId)}/data/${id2}/qr_link`
   };
-  const revision2 = createHash("sha256").update(JSON.stringify([
+  const revision = createHash("sha256").update(JSON.stringify([
     snapshot,
     attachments.map((file2) => file2.name),
     evidence.map((file2) => file2.name)
@@ -20715,7 +20714,7 @@ function parseQuestion(config2, data) {
     ...snapshot,
     attachments,
     evidence,
-    revision: revision2,
+    revision,
     // Reading extra display fields must not invalidate a saved feedback draft.
     creatorId: textValue(asUser(row.creator).username),
     platform: [field2("platform")].flat().map(textValue).filter(Boolean).join("\u3001"),
@@ -20957,7 +20956,7 @@ function createGateway(initial, signal, send = fetch) {
           category,
           createdAt,
           updatedAt,
-          revision: revision2,
+          revision,
           status,
           flowState
         } = item;
@@ -20981,7 +20980,7 @@ function createGateway(initial, signal, send = fetch) {
           category,
           createdAt,
           updatedAt,
-          revision: revision2,
+          revision,
           status,
           flowState,
           active: false,
@@ -21243,9 +21242,9 @@ function safeError(error62) {
 function createQuestionService(directory2, store, provided) {
   const controller = new AbortController();
   const signal = controller.signal;
-  let revision2 = Date.now();
+  let revision = Date.now();
   const publish = () => {
-    revision2 = Math.max(revision2 + 1, Date.now());
+    revision = Math.max(revision + 1, Date.now());
   };
   let configurationError = "";
   function load() {
@@ -21337,7 +21336,7 @@ function createQuestionService(directory2, store, provided) {
     return {
       ...data,
       kind: "list",
-      revision: revision2,
+      revision,
       error: configurationError || data.error
     };
   };
@@ -21525,7 +21524,7 @@ function createQuestionService(directory2, store, provided) {
     index: () => ({
       hasArrivals: store.hasArrivals(),
       threadIds: store.currentThreads(),
-      revision: revision2
+      revision
     }),
     async start(stop) {
       if (!gateway) return;
@@ -21653,7 +21652,7 @@ async function withServer(fn) {
   });
   try {
     await send("initialize", {
-      clientInfo: { name: "questions_inbox", version: "1.4.4" },
+      clientInfo: { name: "questions_inbox", version: "1.4.5" },
       capabilities: { experimentalApi: true }
     });
     write2({ method: "initialized" });
@@ -21935,7 +21934,7 @@ function mediaOrigins() {
   }
 }
 var resourceDomains = mediaOrigins();
-var revision = createHash3("sha256").update(html).update(JSON.stringify(resourceDomains)).digest("hex").slice(0, 20);
+var previousInbox = /^ui:\/\/questions\/inbox-[0-9a-f]{20}\.html$/;
 var resource = {
   _meta: {
     ui: { csp: { resourceDomains } },
@@ -21945,7 +21944,7 @@ var resource = {
     }
   },
   icons,
-  uri: `ui://questions/inbox-${revision}.html`,
+  uri: "ui://questions/inbox-v1.html",
   name: "\u95EE\u9898",
   mimeType: "text/html;profile=mcp-app"
 };
@@ -22024,7 +22023,7 @@ async function handle(method, p = {}) {
           icons,
           name: "codex-easiclass-question",
           title: "\u95EE\u9898",
-          version: "1.4.4"
+          version: "1.4.5"
         }
       };
     case "ping":
@@ -22036,7 +22035,7 @@ async function handle(method, p = {}) {
     case "resources/templates/list":
       return { resourceTemplates: [] };
     case "resources/read":
-      if (p.uri === resource.uri || p.uri === "ui://questions/inbox-v1.html")
+      if (typeof p.uri === "string" && (p.uri === resource.uri || previousInbox.test(p.uri)))
         return { contents: [{ ...resource, uri: p.uri, text: html }] };
       break;
     case "tools/call": {

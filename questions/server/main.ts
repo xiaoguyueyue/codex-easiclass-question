@@ -1,5 +1,4 @@
 import { createInterface } from "node:readline";
-import { createHash } from "node:crypto";
 import { viewKey } from "./view-key.ts";
 import { readFileSync } from "node:fs";
 import { backend, dataRoot } from "./backend.ts";
@@ -32,12 +31,10 @@ function mediaOrigins() {
   }
 }
 const resourceDomains = mediaOrigins();
-// Invalidate old HTML when the UI, media policy or local installation changes.
-const revision = createHash("sha256")
-  .update(html)
-  .update(JSON.stringify(resourceDomains))
-  .digest("hex")
-  .slice(0, 20);
+// The desktop can discover tools on one version and read resources on a
+// different, still-running worker. Keep the entry point stable across updates.
+// Accept only the exact hashed aliases previously issued by 1.4.3–1.4.4.
+const previousInbox = /^ui:\/\/questions\/inbox-[0-9a-f]{20}\.html$/;
 const resource = {
   _meta: {
     ui: { csp: { resourceDomains } },
@@ -47,7 +44,7 @@ const resource = {
     },
   },
   icons,
-  uri: `ui://questions/inbox-${revision}.html`,
+  uri: "ui://questions/inbox-v1.html",
   name: "问题",
   mimeType: "text/html;profile=mcp-app",
 };
@@ -131,7 +128,7 @@ async function handle(method: string, p: any = {}) {
           icons,
           name: "codex-easiclass-question",
           title: "问题",
-          version: "1.4.4",
+          version: "1.4.5",
         },
       };
     case "ping":
@@ -143,7 +140,10 @@ async function handle(method: string, p: any = {}) {
     case "resources/templates/list":
       return { resourceTemplates: [] };
     case "resources/read":
-      if (p.uri === resource.uri || p.uri === "ui://questions/inbox-v1.html")
+      if (
+        typeof p.uri === "string" &&
+        (p.uri === resource.uri || previousInbox.test(p.uri))
+      )
         return { contents: [{ ...resource, uri: p.uri, text: html }] };
       break;
     case "tools/call": {
