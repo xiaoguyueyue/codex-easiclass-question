@@ -8,25 +8,34 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 const root = join(
   homedir(),
-  ".codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.4.2",
+  ".codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.4.3",
 );
 const spec = JSON.parse(readFileSync(join(root, ".mcp.json"), "utf8"))
   .mcpServers.questions;
 const temp = mkdtempSync(join(tmpdir(), "frame-test-"));
-const child = spawn(spec.command, spec.args, {
-  cwd: root,
-  env: { ...process.env, CODEX_HOME: temp },
-  stdio: ["pipe", "pipe", "inherit"],
-});
-child.once("exit", () => rmSync(temp, { recursive: true, force: true }));
+function start() {
+  const child = spawn(spec.command, spec.args, {
+    cwd: root,
+    env: { ...process.env, CODEX_HOME: temp },
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    const m = JSON.parse(line);
+    pending.get(m.id)?.(m);
+    pending.delete(m.id);
+  });
+  return child;
+}
 let seq = 0;
 const pending = new Map();
 const errors = [];
-createInterface({ input: child.stdout }).on("line", (line) => {
-  const m = JSON.parse(line);
-  pending.get(m.id)?.(m);
-  pending.delete(m.id);
-});
+let child = start();
+async function stop() {
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  child.stdin.end();
+  assert.equal(await exited, 0);
+}
 async function rpc(method, params) {
   const id = ++seq;
   const msg = await new Promise((r) => {
@@ -41,9 +50,12 @@ async function rpc(method, params) {
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   await rpc("initialize", { protocolVersion: "2025-11-25" });
-  const html = (
-    await rpc("resources/read", { uri: "ui://questions/inbox-v1.html" })
-  ).contents[0].text;
+  const uri = (await rpc("resources/list", {})).resources[0].uri;
+  const html = (await rpc("resources/read", { uri })).contents[0].text;
+  // Restore the cached page without reloading its HTML from the new process.
+  await stop();
+  child = start();
+  await rpc("initialize", { protocolVersion: "2025-11-25" });
   const page = await browser.newPage({
     viewport: { width: 1200, height: 800 },
   });
@@ -87,9 +99,10 @@ try {
   assert.equal(await f.locator(".row").count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS installed HTML + real MCP queries via test host; no desktop UI assertions",
+    "PASS cached installed HTML + restarted MCP via test host; no desktop UI assertions",
   );
 } finally {
   await browser.close();
-  child.stdin.end();
+  await stop();
+  rmSync(temp, { recursive: true, force: true });
 }

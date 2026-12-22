@@ -26,13 +26,12 @@ export function redact(text: string) {
 }
 
 export function analysisText(
-  item: { serial: string; url: string; description: string },
+  item: { serial: string; url: string },
   settings: { firstMessage: string; context: string },
 ) {
   const text = [
     questionAnalysisPrompt(item.serial, settings.firstMessage, item.url),
     questionAnalysisPrompt(item.serial, settings.context, item.url),
-    item.description,
   ]
     .filter(Boolean)
     .join("\n\n");

@@ -1,7 +1,7 @@
 """Verify the installed server. Uses only queries and local automatic cache sync."""
 import os,tempfile,subprocess,signal,json,re,pathlib,time
 signal.alarm(80)
-root=pathlib.Path.home()/'.codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.4.2'
+root=pathlib.Path.home()/'.codex/plugins/cache/codex-easiclass-question/codex-easiclass-question/1.4.3'
 server=json.loads((root/'.mcp.json').read_text())['mcpServers']['questions']
 isolated=tempfile.TemporaryDirectory()
 p=subprocess.Popen([server['command'],*server['args']],cwd=root,env=dict(os.environ,CODEX_HOME=isolated.name),stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)

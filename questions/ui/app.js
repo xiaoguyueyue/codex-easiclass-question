@@ -392,7 +392,7 @@ function nativeLaunch() {
     ${btn("预览内容", "previewAnalysis", "spacer sub")}
     ${btn(creating ? "正在打开…" : "开始分析", "analyze", "primary")}
   </div>
-  <small>仅预填到 Codex 新聊天，不会自动发送。</small>
+  <small>仅预填提示词，不附带问题正文，也不会自动发送。</small>
   <div id="analysisPreview"></div></div>`;
 }
 function details() {

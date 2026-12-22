@@ -50,7 +50,9 @@ try {
   assert.equal(prompt, initial.text);
   assert.equal(prompt.split(source.url).length, 2);
   assert(!prompt.includes("example-hidden"));
-  assert(prompt.includes("模拟工单"));
+  assert(!prompt.includes("模拟工单"));
+  assert(!prompt.includes("密码："));
+  assert(prompt.includes("请先打开简道云地址"));
   await assert.rejects(
     run("prefill", { workspace: project, preview: "a".repeat(64) }),
     /重新预览/,
@@ -69,7 +71,7 @@ try {
   assert(!input.safeParse({ ...params, ...target, action: "spawn" }).success);
   api.close();
   console.log(
-    "PASS validated draft preview, redaction, no new thread, no auto-send, legacy spawn rejected",
+    "PASS validated link-only draft, no ticket body, no new thread, no auto-send, legacy spawn rejected",
   );
 } finally {
   process.chdir(tmpdir());

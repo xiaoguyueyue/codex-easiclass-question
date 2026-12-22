@@ -8,3 +8,5 @@ question.json
 *.toml
 *.pem
 verification.txt
+view.key
+.view-*

@@ -95,7 +95,7 @@ test("Empty profile gates all data, ignores legacy defaults and remembers explic
 });
 
 import { analysisText, redact } from "../server/analysis.ts";
-test("native handoff masks labelled credentials, preserves serial and normal lines", () => {
+test("native handoff excludes ticket body and masks labelled credentials in templates", () => {
   const item = {
     serial: "Q-23",
     url: "https://forms.example.org/23",
@@ -106,10 +106,14 @@ test("native handoff masks labelled credentials, preserves serial and normal lin
     context: "上下文 {{serial}}",
     firstMessage: "分析 {{serial}}",
   });
-  assert(result.startsWith("分析 Q-23\n\n上下文 Q-23\n\n测试账号："));
-  assert(!result.includes("hidden"));
-  assert(result.includes("[已隐藏]"));
-  assert(result.endsWith("无法登录"));
+  assert.equal(result, "分析 Q-23\n\n上下文 Q-23");
+  const masked = analysisText(item, {
+    firstMessage: "分析 {{serial}}",
+    context: item.description,
+  });
+  assert(!masked.includes("hidden"));
+  assert(masked.includes("[已隐藏]"));
+  assert(masked.endsWith("无法登录"));
   assert(item.description.includes("hidden"));
   assert.equal(redact("密码重置页面报错"), "密码重置页面报错");
 });
@@ -118,7 +122,7 @@ test("both prompt templates use the current record link without recursive substi
   for (const serial of ["A", "B"]) {
     const url = "https://forms.example.org/data/" + serial + "/qr_link";
     const result = analysisText(
-      { serial, url, description: "示例" },
+      { serial, url },
       {
         firstMessage: "{{serial}}\n简道云地址：{{url}}",
         context: "原单：{{url}}",

@@ -1,10 +1,11 @@
 import { createInterface } from "node:readline";
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
+import { viewKey } from "./view-key.ts";
 import { readFileSync } from "node:fs";
 import { backend, dataRoot } from "./backend.ts";
 import { input } from "../shared/rpc.ts";
 import { QuestionError, readQuestionConfig } from "./questions/config.ts";
-const key = randomUUID();
+const key = viewKey(dataRoot);
 const html = readFileSync(
   new URL("./inbox.html", import.meta.url),
   "utf8",
@@ -31,6 +32,12 @@ function mediaOrigins() {
   }
 }
 const resourceDomains = mediaOrigins();
+// Invalidate old HTML when the UI, media policy or local installation changes.
+const revision = createHash("sha256")
+  .update(html)
+  .update(JSON.stringify(resourceDomains))
+  .digest("hex")
+  .slice(0, 20);
 const resource = {
   _meta: {
     ui: { csp: { resourceDomains } },
@@ -40,7 +47,7 @@ const resource = {
     },
   },
   icons,
-  uri: "ui://questions/inbox-v1.html",
+  uri: `ui://questions/inbox-${revision}.html`,
   name: "问题",
   mimeType: "text/html;profile=mcp-app",
 };
@@ -124,7 +131,7 @@ async function handle(method: string, p: any = {}) {
           icons,
           name: "codex-easiclass-question",
           title: "问题",
-          version: "1.4.2",
+          version: "1.4.3",
         },
       };
     case "ping":
@@ -136,8 +143,8 @@ async function handle(method: string, p: any = {}) {
     case "resources/templates/list":
       return { resourceTemplates: [] };
     case "resources/read":
-      if (p.uri === resource.uri)
-        return { contents: [{ ...resource, text: html }] };
+      if (p.uri === resource.uri || p.uri === "ui://questions/inbox-v1.html")
+        return { contents: [{ ...resource, uri: p.uri, text: html }] };
       break;
     case "tools/call": {
       if (p.name === "open_questions")

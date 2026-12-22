@@ -118,7 +118,7 @@ const { chromium } = require("playwright-core"),
             data = { message: "尚未发送" };
             break;
           case "analysisPreview":
-            data = { text: "示例说明 [已隐藏]" };
+            data = { text: "简道云地址：" + item.url };
             break;
           case "navigate":
             window.opened = p.id;
@@ -299,7 +299,10 @@ const { chromium } = require("playwright-core"),
     );
     await click("previewAnalysis");
     await el("#analysisPreview p").waitFor();
-    assert.match(await el("#analysisPreview p").textContent(), /已隐藏/);
+    assert.equal(
+      await el("#analysisPreview p").textContent(),
+      "简道云地址：https://forms.example.org/demo",
+    );
     assert.equal(await page.evaluate(() => window.sent), undefined);
     await click("previewAnalysis");
     await shot("native-launch");
