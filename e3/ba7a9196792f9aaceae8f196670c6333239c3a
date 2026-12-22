@@ -1,0 +1,55 @@
+questions/tests/frame-live.mjs
+  dab0fea5bc0fe051 11
+plugins/questions/inbox.html
+  dab0fea5bc0fe051 557-573,1398,1524,1564-1569,1593,1991,2379-2408,2564
+questions/package.json
+  dab0fea5bc0fe051 4
+questions/tests/installed.py
+  dab0fea5bc0fe051 4
+questions/ui/style.css
+  dab0fea5bc0fe051 557-573
+plugins/questions/server.mjs
+  dab0fea5bc0fe051 21656,22027
+questions/server/main.ts
+  dab0fea5bc0fe051 134
+questions/server/connection.ts
+  dab0fea5bc0fe051 70
+questions/tests/ui.cjs
+  dab0fea5bc0fe051 127-146,242-278,321-325,506
+questions/tests/check.sh
+  dab0fea5bc0fe051 16
+plugins/questions/.codex-plugin/plugin.json
+  dab0fea5bc0fe051 3
+questions/ui/app.js
+  dab0fea5bc0fe051 67,107-112,136,534,922-951,1107
+questions/ui/host.js
+  dab0fea5bc0fe051 35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.7",
+  "base_commit_sha": "e3ba7a9196792f9aaceae8f196670c6333239c3a",
+  "prompts": {
+    "dab0fea5bc0fe051": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29be4-47e4-7c03-ab4a-f08db2d8a766",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "xiaobiaoxu <xiaobiaoxu@cvte.com>",
+      "messages": [],
+      "total_additions": 206,
+      "total_deletions": 59,
+      "accepted_lines": 188,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/50b87cb10aaefa0b9033ded4d275c8241913f0bc88fc656b2b8ba371b3a8f6ca",
+      "token_usage": {
+        "input_tokens": 366607,
+        "output_tokens": 8655,
+        "cache_read_tokens": 3480512,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
